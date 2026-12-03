@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=Systemeinstellungen
+Comment=ducklingOS Systemeinstellungen (Obsidian)
+Exec=/usr/local/bin/ducklingos-settings
+Icon=duckling
+Terminal=false
+Categories=Settings;System;Qt;KDE;
+Keywords=Settings;System;Wallpaper;Network;Bluetooth;Display;Audio;ducklingOS;
+StartupNotify=true

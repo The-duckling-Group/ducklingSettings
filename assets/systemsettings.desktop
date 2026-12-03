@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=System Settings
+Exec=systemsettings
+Icon=preferences-system
+NoDisplay=true
+Hidden=true
+OnlyShowIn=

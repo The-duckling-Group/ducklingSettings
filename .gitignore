@@ -1,0 +1,8 @@
+/target/
+/pkg/
+/src/*.tar.*
+*.pkg.tar.zst
+*.pkg.tar.xz
+*.log
+.DS_Store
+Thumbs.db
