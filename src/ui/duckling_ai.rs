@@ -1,12 +1,12 @@
 use crate::app::{Message, SettingsApp};
-use crate::models::{DucklingBarModelState, DucklingBarServiceHealth};
+use crate::models::DucklingBarServiceHealth;
 use crate::theme::{self, colors};
 use crate::ui::{
     group_box, hairline, key_value_row, section_label, setting_row, setting_row_owned,
     setting_rows,
 };
-use iced::widget::{button, column, container, horizontal_space, progress_bar, row, text, toggler};
-use iced::{Alignment, Element, Length};
+use iced::widget::{button, column, horizontal_space, row, text, toggler};
+use iced::{Alignment, Element};
 
 pub fn header_actions(app: &SettingsApp) -> Element<'_, Message> {
     row![
@@ -26,7 +26,6 @@ pub fn header_actions(app: &SettingsApp) -> Element<'_, Message> {
 pub fn view_body(app: &SettingsApp) -> Element<'_, Message> {
     let state = &app.duckling_ai_bar;
 
-    // Privacy banner
     let privacy_box = group_box(
         column![
             text("Your AI. Your Device. Your Privacy.")
@@ -39,7 +38,6 @@ pub fn view_body(app: &SettingsApp) -> Element<'_, Message> {
         .spacing(4),
     );
 
-    // Service status & user systemd controls
     let (status_label, status_color) = match &state.health {
         DucklingBarServiceHealth::Active => ("Aktiv", colors::SUCCESS),
         DucklingBarServiceHealth::Offline => ("Offline", colors::TEXT_MUTED),
@@ -70,23 +68,22 @@ pub fn view_body(app: &SettingsApp) -> Element<'_, Message> {
         );
     }
 
-    let mut service_rows_vec = vec![
-        setting_row_owned(
-            "ducklingAI Services",
-            format!("{} · systemd --user: {}", state.service_url, state.systemd_user_active),
-            row![
-                text(status_label).size(13).color(status_color),
-                service_btns,
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
+    let mut service_rows_vec = vec![setting_row_owned(
+        "ducklingAI Services",
+        format!(
+            "{} · systemd --user: {}",
+            state.service_url, state.systemd_user_active
         ),
-    ];
+        row![
+            text(status_label).size(13).color(status_color),
+            service_btns,
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center),
+    )];
 
     if let DucklingBarServiceHealth::Error(err) = &state.health {
-        service_rows_vec.push(
-            text(err).size(12).color(colors::DANGER).into(),
-        );
+        service_rows_vec.push(text(err).size(12).color(colors::DANGER).into());
     }
 
     if let Some(hint) = &state.resource_hint {
@@ -95,58 +92,6 @@ pub fn view_body(app: &SettingsApp) -> Element<'_, Message> {
 
     let service_rows = setting_rows(service_rows_vec);
 
-    // Model management (Max-1-Small, 4B local)
-    let model_section: Element<'_, Message> = match &state.model_state {
-        DucklingBarModelState::NotInstalled => setting_rows(vec![setting_row(
-            "Max-1-Small (4B lokal)",
-            Some("Optionales lokales 4B-Modell. Download erfolgt nur auf ausdrücklichen Klick."),
-            button(text("Max-1-Small installieren").size(12))
-                .padding([7, 14])
-                .on_press_maybe(
-                    (!app.busy && state.health == DucklingBarServiceHealth::Active)
-                        .then_some(Message::DucklingBarInstallModel),
-                )
-                .style(theme::primary_button),
-        )]),
-        DucklingBarModelState::Installing {
-            progress_percent,
-            detail,
-        } => {
-            let pct = progress_percent.unwrap_or(0) as f32;
-            let pct_label = progress_percent
-                .map(|p| format!("{}%", p))
-                .unwrap_or_else(|| "Lädt...".to_string());
-            setting_rows(vec![
-                setting_row_owned(
-                    "Max-1-Small (4B lokal)",
-                    format!("Wird installiert ({})", detail),
-                    text(pct_label).size(13).color(colors::TEXT_MUTED),
-                ),
-                progress_bar(0.0..=100.0, pct).height(Length::Fixed(6.0)).into(),
-            ])
-        }
-        DucklingBarModelState::Ready => setting_rows(vec![setting_row(
-            "Max-1-Small (4B lokal)",
-            Some("Lokal installiert und einsatzbereit"),
-            row![
-                container(text("Bereit").size(12).color(colors::SUCCESS))
-                    .padding([4, 10])
-                    .style(theme::pill_badge(true)),
-                button(text("Entladen").size(12))
-                    .padding([6, 12])
-                    .on_press_maybe((!app.busy).then_some(Message::DucklingBarUnloadModel))
-                    .style(theme::secondary_button),
-                button(text("Entfernen").size(12))
-                    .padding([6, 12])
-                    .on_press_maybe((!app.busy).then_some(Message::DucklingBarRemoveModel))
-                    .style(theme::danger_button),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        )]),
-    };
-
-    // ducklingAI Bar system integration
     let bar_rows = setting_rows(vec![
         setting_row(
             "Hintergrund-Daemon & Autostart",
@@ -180,9 +125,6 @@ pub fn view_body(app: &SettingsApp) -> Element<'_, Message> {
         privacy_box,
         section_label("ducklingAI Services"),
         service_rows,
-        hairline(),
-        section_label("Modell-Verwaltung"),
-        model_section,
         hairline(),
         section_label("System-Integration"),
         bar_rows,

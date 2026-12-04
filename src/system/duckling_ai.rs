@@ -1,4 +1,4 @@
-use crate::models::{DucklingAiBarState, DucklingBarModelState, DucklingBarServiceHealth};
+use crate::models::{DucklingAiBarState, DucklingBarServiceHealth};
 use crate::system::{run_cmd, run_first_available};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -96,18 +96,11 @@ pub async fn load_state() -> DucklingAiBarState {
         }
     };
 
-    let model_state = if health == DucklingBarServiceHealth::Active {
-        fetch_max1_state(&connect_addr, token.as_deref()).await
-    } else {
-        DucklingBarModelState::NotInstalled
-    };
-
     DucklingAiBarState {
         service_url,
         health,
         systemd_user_active,
         resource_hint,
-        model_state,
         autostart_enabled: is_autostart_enabled().await,
         shortcut_status: check_shortcut_status().await,
     }
@@ -121,49 +114,6 @@ pub async fn control_user_service(action: &'static str) -> Result<String, String
         "restart" => "ducklingAI Services neu gestartet".to_string(),
         _ => "Service-Befehl ausgeführt".to_string(),
     })
-}
-
-pub async fn install_max1_small() -> Result<String, String> {
-    let env_url = std::env::var("DUCKLINGAI_SERVICES_URL").ok();
-    let (_, connect_addr) = resolve_loopback_addr(env_url.as_deref())?;
-    let token = read_user_auth_token().await;
-    let body = r#"{"model":"max-1-small"}"#;
-    loopback_request(
-        &connect_addr,
-        "POST",
-        "/v1/models/install",
-        Some(body),
-        token.as_deref(),
-    )
-    .await?;
-    Ok("Installation von Max-1-Small gestartet".to_string())
-}
-
-pub async fn unload_or_remove_max1_small(remove: bool) -> Result<String, String> {
-    let env_url = std::env::var("DUCKLINGAI_SERVICES_URL").ok();
-    let (_, connect_addr) = resolve_loopback_addr(env_url.as_deref())?;
-    let token = read_user_auth_token().await;
-    if remove {
-        loopback_request(
-            &connect_addr,
-            "DELETE",
-            "/v1/models/max-1-small",
-            None,
-            token.as_deref(),
-        )
-        .await?;
-        Ok("Max-1-Small entfernt".to_string())
-    } else {
-        loopback_request(
-            &connect_addr,
-            "POST",
-            "/v1/models/max-1-small/unload",
-            None,
-            token.as_deref(),
-        )
-        .await?;
-        Ok("Max-1-Small entladen".to_string())
-    }
 }
 
 pub async fn set_autostart(enable: bool) -> Result<String, String> {
@@ -331,54 +281,6 @@ async fn read_user_auth_token() -> Option<String> {
     None
 }
 
-async fn fetch_max1_state(connect_addr: &str, token: Option<&str>) -> DucklingBarModelState {
-    if let Ok(v) = loopback_request(connect_addr, "GET", "/v1/models/max-1-small", None, token).await {
-        return parse_model_state(&v);
-    }
-    if let Ok(list) = loopback_request(connect_addr, "GET", "/v1/models", None, token).await {
-        if let Some(arr) = list
-            .get("models")
-            .and_then(|v| v.as_array())
-            .or_else(|| list.as_array())
-        {
-            if let Some(found) = arr.iter().find(|m| {
-                m.get("id")
-                    .or_else(|| m.get("name"))
-                    .and_then(|s| s.as_str())
-                    .map(|s| s.eq_ignore_ascii_case("max-1-small"))
-                    .unwrap_or(false)
-            }) {
-                return parse_model_state(found);
-            }
-        }
-    }
-    DucklingBarModelState::NotInstalled
-}
-
-pub fn parse_model_state(v: &Value) -> DucklingBarModelState {
-    let status = v
-        .get("status")
-        .and_then(|s| s.as_str())
-        .unwrap_or("not_installed")
-        .to_ascii_lowercase();
-
-    match status.as_str() {
-        "installed" | "ready" | "loaded" => DucklingBarModelState::Ready,
-        "downloading" | "installing" | "verifying" | "loading" => {
-            let pct = v
-                .get("progress_percent")
-                .or_else(|| v.get("percent"))
-                .and_then(|n| n.as_f64())
-                .map(|p| p.round().clamp(0.0, 100.0) as u8);
-            DucklingBarModelState::Installing {
-                progress_percent: pct,
-                detail: status,
-            }
-        }
-        _ => DucklingBarModelState::NotInstalled,
-    }
-}
-
 fn extract_resource_hint(v: &Value) -> Option<String> {
     if let Some(hint) = v.get("resource_hint").and_then(|s| s.as_str()) {
         return Some(hint.to_string());
@@ -473,24 +375,6 @@ mod tests {
         assert!(resolve_loopback_addr(Some("https://127.0.0.1:11435")).is_err());
         assert!(resolve_loopback_addr(Some("http://api.openai.com")).is_err());
         assert!(resolve_loopback_addr(Some("http://192.168.1.50:11435")).is_err());
-    }
-
-    #[test]
-    fn parses_model_states() {
-        let ready = serde_json::json!({"status": "ready"});
-        assert_eq!(parse_model_state(&ready), DucklingBarModelState::Ready);
-
-        let installing = serde_json::json!({"status": "downloading", "progress_percent": 42.4});
-        assert_eq!(
-            parse_model_state(&installing),
-            DucklingBarModelState::Installing {
-                progress_percent: Some(42),
-                detail: "downloading".to_string()
-            }
-        );
-
-        let missing = serde_json::json!({"status": "not_installed"});
-        assert_eq!(parse_model_state(&missing), DucklingBarModelState::NotInstalled);
     }
 
     #[test]

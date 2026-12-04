@@ -261,26 +261,9 @@ pub struct AiServiceStatus {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct AiHardwareInfo {
-    pub cpu: String,
-    pub cores: u32,
-    pub total_ram_mb: u64,
-    pub available_ram_mb: u64,
-    pub recommended_threads: u32,
-    pub assessment: String,
-    pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default)]
 pub struct AiModelInfo {
     pub name: String,
     pub status: String,
-    pub installed_version: Option<String>,
-    pub available_version: Option<String>,
-    pub integrity_ok: Option<bool>,
-    pub integrity_issue: Option<String>,
-    pub expected_bytes: Option<u64>,
-    pub downloaded_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -293,15 +276,6 @@ pub struct AiDownloadProgress {
     pub eta_secs: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct AiRuntimeInfo {
-    pub state: String,
-    pub loaded_model: Option<String>,
-    pub active_requests: u64,
-    pub total_requests: u64,
-    pub seconds_until_idle_unload: Option<u64>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiBackendKind {
     LlamaCpp,
@@ -309,8 +283,6 @@ pub enum AiBackendKind {
 }
 
 impl AiBackendKind {
-    pub const ALL: [AiBackendKind; 2] = [AiBackendKind::LlamaCpp, AiBackendKind::Ollama];
-
     pub fn as_config_str(self) -> &'static str {
         match self {
             AiBackendKind::LlamaCpp => "llama.cpp",
@@ -363,10 +335,10 @@ impl Default for AiConfig {
 #[derive(Debug, Clone, Default)]
 pub struct AiOverview {
     pub status: AiServiceStatus,
-    pub hardware: Option<AiHardwareInfo>,
     pub model: Option<AiModelInfo>,
     pub progress: Option<AiDownloadProgress>,
-    pub runtime: Option<AiRuntimeInfo>,
+    pub ollama_installed: bool,
+    pub llama_cpp_installed: bool,
     pub config: AiConfig,
 }
 
@@ -378,24 +350,12 @@ pub enum DucklingBarServiceHealth {
     Error(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum DucklingBarModelState {
-    #[default]
-    NotInstalled,
-    Installing {
-        progress_percent: Option<u8>,
-        detail: String,
-    },
-    Ready,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct DucklingAiBarState {
     pub service_url: String,
     pub health: DucklingBarServiceHealth,
     pub systemd_user_active: String,
     pub resource_hint: Option<String>,
-    pub model_state: DucklingBarModelState,
     pub autostart_enabled: bool,
     pub shortcut_status: String,
 }

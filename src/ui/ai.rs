@@ -1,13 +1,11 @@
 use crate::app::{Message, SettingsApp};
-use crate::models::{AiBackendKind, AiSubSection};
+use crate::models::AiSubSection;
 use crate::theme::{self, colors};
 use crate::ui::{
     duckling_ai, hairline, key_value_row, section_header, section_label, setting_row,
     setting_row_owned, setting_rows,
 };
-use iced::widget::{
-    button, column, horizontal_space, pick_list, progress_bar, row, text, text_input,
-};
+use iced::widget::{button, column, horizontal_space, progress_bar, row, text};
 use iced::{Alignment, Element, Length};
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
@@ -78,12 +76,10 @@ fn view_general<'a>(
     header: Element<'a, Message>,
     sub_tabs: Element<'a, Message>,
 ) -> Element<'a, Message> {
-
-    // 1. Service status
     let status_text = if app.ai_status.running {
         "Läuft"
     } else {
-        "Service gestoppt / nicht erreichbar"
+        "Gestoppt / nicht erreichbar"
     };
     let status_color = if app.ai_status.running {
         colors::SUCCESS
@@ -93,16 +89,9 @@ fn view_general<'a>(
 
     let service_rows = setting_rows(vec![
         setting_row_owned(
-            "ducklingai-services.service",
+            "AI Service (ducklingai-services.service)",
             format!("systemd: {}", app.ai_status.systemd_active),
             text(status_text).size(14).color(status_color),
-        ),
-        key_value_row(
-            "Uptime",
-            app.ai_status
-                .uptime_secs
-                .map(format_duration)
-                .unwrap_or_else(|| "—".to_string()),
         ),
         key_value_row(
             "Aktives Backend",
@@ -111,86 +100,9 @@ fn view_general<'a>(
                 .clone()
                 .unwrap_or_else(|| "—".to_string()),
         ),
-        key_value_row(
-            "IPC-Transport",
-            app.ai_status
-                .ipc_transport
-                .clone()
-                .unwrap_or_else(|| "—".to_string()),
-        ),
-        key_value_row(
-            "Service-Version",
-            app.ai_status
-                .version
-                .clone()
-                .unwrap_or_else(|| "—".to_string()),
-        ),
     ]);
 
-    let mut content = column![header, sub_tabs, service_rows].spacing(12);
-
-    // 2. Hardware & RAM
-    if let Some(hw) = &app.ai_hardware {
-        let assess_color = match hw.assessment.as_str() {
-            "optimal" => colors::SUCCESS,
-            "tight" => colors::TEXT_SECONDARY,
-            "insufficient" => colors::DANGER,
-            _ => colors::TEXT_MUTED,
-        };
-
-        let mut hw_vec = vec![
-            key_value_row("Prozessor", format!("{} ({} Kerne)", hw.cpu, hw.cores)),
-            key_value_row(
-                "Arbeitsspeicher",
-                format!(
-                    "{} MB frei / {} MB gesamt",
-                    hw.available_ram_mb, hw.total_ram_mb
-                ),
-            ),
-            key_value_row("Empfohlene Threads", hw.recommended_threads.to_string()),
-            setting_row(
-                "Max-1-Small Eignung",
-                None,
-                text(&hw.assessment).size(14).color(assess_color),
-            ),
-        ];
-
-        for w in &hw.warnings {
-            hw_vec.push(
-                text(format!("Hinweis: {}", w))
-                    .size(12)
-                    .color(colors::DANGER)
-                    .into(),
-            );
-        }
-
-        content = content
-            .push(hairline())
-            .push(section_label("Hardware & RAM"))
-            .push(setting_rows(hw_vec));
-    }
-
-    // 3. Model management (Max-1-Small)
-    if let Some(model) = &app.ai_model {
-        let integrity_label = match model.integrity_ok {
-            Some(true) => "OK".to_string(),
-            Some(false) => model
-                .integrity_issue
-                .clone()
-                .unwrap_or_else(|| "Integritätsfehler".to_string()),
-            None => "—".to_string(),
-        };
-
-        let size_label = match (model.downloaded_bytes, model.expected_bytes) {
-            (Some(dl), Some(exp)) if exp > 0 => format!(
-                "{:.1} MB / {:.1} MB",
-                dl as f64 / 1_048_576.0,
-                exp as f64 / 1_048_576.0
-            ),
-            (_, Some(exp)) if exp > 0 => format!("{:.1} MB", exp as f64 / 1_048_576.0),
-            _ => "—".to_string(),
-        };
-
+    let model_section: Element<'_, Message> = if let Some(model) = &app.ai_model {
         let mut model_actions = row![].spacing(8);
         match model.status.as_str() {
             "downloading" | "verifying" => {
@@ -242,7 +154,7 @@ fn view_general<'a>(
             }
             _ => {
                 model_actions = model_actions.push(
-                    button(text("Herunterladen / Installieren").size(12))
+                    button(text("Modell herunterladen").size(12))
                         .padding([7, 14])
                         .on_press(Message::AiInstallModel)
                         .style(theme::primary_button),
@@ -250,30 +162,18 @@ fn view_general<'a>(
             }
         }
 
-        let mut model_rows = vec![
-            setting_row_owned(
-                "Max-1-Small (4B, Q4_K_M GGUF)",
-                format!("{} · Status: {}", model.name, model.status),
-                model_actions,
-            ),
-            key_value_row(
-                "Version",
-                format!(
-                    "{} (verfügbar: {})",
-                    model.installed_version.as_deref().unwrap_or("—"),
-                    model.available_version.as_deref().unwrap_or("—")
-                ),
-            ),
-            key_value_row("Integrität", integrity_label),
-            key_value_row("Größe", size_label),
-        ];
+        let mut rows = vec![setting_row_owned(
+            "Max-1-Small (4B, Q4_K_M GGUF)",
+            format!("{} · Status: {}", model.name, model.status),
+            model_actions,
+        )];
 
         if let Some(prog) = &app.ai_progress {
             let eta = prog
                 .eta_secs
                 .map(format_duration)
                 .unwrap_or_else(|| "—".to_string());
-            model_rows.push(
+            rows.push(
                 column![
                     row![
                         text(format!("Fortschritt ({})", prog.status))
@@ -301,133 +201,68 @@ fn view_general<'a>(
             );
         }
 
-        content = content
-            .push(hairline())
-            .push(section_label("Modell-Verwaltung"))
-            .push(setting_rows(model_rows));
-    }
-
-    // 4. Runtime control
-    if let Some(rt) = &app.ai_runtime {
-        let can_load = rt.state == "unloaded"
-            && app
-                .ai_model
-                .as_ref()
-                .map(|m| m.status == "installed")
-                .unwrap_or(false);
-        let can_unload = rt.state == "loaded";
-
-        let rt_actions = row![
-            button(text("Modell jetzt laden").size(12))
-                .padding([7, 12])
-                .on_press_maybe(can_load.then_some(Message::AiLoadModel))
-                .style(theme::primary_button),
-            button(text("Modell entladen").size(12))
-                .padding([7, 12])
-                .on_press_maybe(can_unload.then_some(Message::AiUnloadModel))
+        setting_rows(rows)
+    } else {
+        setting_rows(vec![setting_row(
+            "Max-1-Small (4B, Q4_K_M GGUF)",
+            Some("Starte zuerst den AI Service, um das Modell zu verwalten oder herunterzuladen."),
+            button(text("Service starten").size(12))
+                .padding([7, 14])
+                .on_press_maybe((!app.busy).then_some(Message::AiStartService))
                 .style(theme::secondary_button),
-        ]
-        .spacing(8);
+        )])
+    };
 
-        let rt_rows = setting_rows(vec![
-            setting_row(
-                "Runtime-Zustand",
-                Some(rt.loaded_model.as_deref().unwrap_or("Kein Modell geladen")),
-                rt_actions,
-            ),
-            key_value_row("Status", rt.state.clone()),
-            key_value_row(
-                "Requests (aktiv / gesamt)",
-                format!("{} / {}", rt.active_requests, rt.total_requests),
-            ),
-            key_value_row(
-                "Auto-Unload in",
-                rt.seconds_until_idle_unload
-                    .map(format_duration)
-                    .unwrap_or_else(|| "—".to_string()),
-            ),
-        ]);
-
-        content = content
-            .push(hairline())
-            .push(section_label("Runtime-Steuerung"))
-            .push(rt_rows);
-    }
-
-    // 5. Configuration (/etc/ducklingai/config.toml)
-    let config_rows = setting_rows(vec![
+    let backend_rows = setting_rows(vec![
         setting_row(
-            "Backend",
-            Some("backend.kind"),
-            pick_list(
-                AiBackendKind::ALL,
-                Some(app.ai_config.backend_kind),
-                Message::AiConfigBackendChanged,
-            )
-            .width(Length::Fixed(180.0))
-            .style(theme::minimal_pick_list),
+            "Ollama",
+            Some(if app.ai_ollama_installed {
+                "Installiert"
+            } else {
+                "Nicht installiert"
+            }),
+            if app.ai_ollama_installed {
+                Element::from(text("Installiert").size(13).color(colors::SUCCESS))
+            } else {
+                button(text("Ollama installieren").size(12))
+                    .padding([7, 14])
+                    .on_press_maybe((!app.busy).then_some(Message::AiInstallOllama))
+                    .style(theme::primary_button)
+                    .into()
+            },
         ),
         setting_row(
-            "Idle-Unload (Sekunden)",
-            Some("runtime.idle_unload_secs"),
-            text_input("300", &app.ai_config.idle_unload_secs)
-                .on_input(Message::AiConfigIdleUnloadChanged)
-                .padding(8)
-                .width(Length::Fixed(140.0))
-                .style(theme::minimal_input),
-        ),
-        setting_row(
-            "System-RAM-Reserve (MB)",
-            Some("runtime.reserve_system_ram_mb"),
-            text_input("2048", &app.ai_config.reserve_system_ram_mb)
-                .on_input(Message::AiConfigReserveRamChanged)
-                .padding(8)
-                .width(Length::Fixed(140.0))
-                .style(theme::minimal_input),
-        ),
-        setting_row(
-            "llama.cpp Threads",
-            Some("backend.llama_cpp_threads"),
-            text_input("4", &app.ai_config.llama_cpp_threads)
-                .on_input(Message::AiConfigThreadsChanged)
-                .padding(8)
-                .width(Length::Fixed(140.0))
-                .style(theme::minimal_input),
-        ),
-        setting_row(
-            "llama.cpp GPU-Layers",
-            Some("backend.llama_cpp_gpu_layers"),
-            text_input("0", &app.ai_config.llama_cpp_gpu_layers)
-                .on_input(Message::AiConfigGpuLayersChanged)
-                .padding(8)
-                .width(Length::Fixed(140.0))
-                .style(theme::minimal_input),
-        ),
-        setting_row(
-            "llama.cpp Kontextgröße",
-            Some("backend.llama_cpp_ctx_size"),
-            text_input("4096", &app.ai_config.llama_cpp_ctx_size)
-                .on_input(Message::AiConfigCtxSizeChanged)
-                .padding(8)
-                .width(Length::Fixed(140.0))
-                .style(theme::minimal_input),
+            "llama.cpp",
+            Some(if app.ai_llama_cpp_installed {
+                "Installiert"
+            } else {
+                "Nicht installiert"
+            }),
+            if app.ai_llama_cpp_installed {
+                Element::from(text("Installiert").size(13).color(colors::SUCCESS))
+            } else {
+                button(text("llama.cpp installieren").size(12))
+                    .padding([7, 14])
+                    .on_press_maybe((!app.busy).then_some(Message::AiInstallLlamaCpp))
+                    .style(theme::primary_button)
+                    .into()
+            },
         ),
     ]);
 
-    let save_row = row![
-        horizontal_space(),
-        button(text("Speichern & Service neu laden").size(12))
-            .padding([8, 16])
-            .on_press_maybe((!app.busy).then_some(Message::AiSaveAndReloadConfig))
-            .style(theme::primary_button),
-    ];
-
-    content
-        .push(hairline())
-        .push(section_label("Konfiguration (/etc/ducklingai/config.toml)"))
-        .push(config_rows)
-        .push(save_row)
-        .into()
+    column![
+        header,
+        sub_tabs,
+        service_rows,
+        hairline(),
+        section_label("Modell"),
+        model_section,
+        hairline(),
+        section_label("Backends installieren"),
+        backend_rows,
+    ]
+    .spacing(12)
+    .into()
 }
 
 fn format_duration(secs: u64) -> String {

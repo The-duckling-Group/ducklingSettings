@@ -1,8 +1,8 @@
 use crate::models::{
-    AiBackendKind, AiConfig, AiDownloadProgress, AiHardwareInfo, AiModelInfo, AiOverview,
-    AiRuntimeInfo, AiServiceStatus, AiSubSection, AudioState, BluetoothState, ColorSchemeMode,
-    DisplayOutput, DucklingAiBarState, DucklingBarModelState, FeedbackCategory, InputSettings,
-    NetworkStatus, Section, SystemInfo, UserAccountInfo, WallpaperEntry,
+    AiConfig, AiDownloadProgress, AiModelInfo, AiOverview, AiServiceStatus, AiSubSection,
+    AudioState, BluetoothState, ColorSchemeMode, DisplayOutput, DucklingAiBarState,
+    FeedbackCategory, InputSettings, NetworkStatus, Section, SystemInfo, UserAccountInfo,
+    WallpaperEntry,
 };
 use crate::system::{
     ai, bluetooth, display_audio, duckling_ai, feedback, input, network, system_update, users,
@@ -56,10 +56,10 @@ pub struct SettingsApp {
     // 7. AI
     pub ai_sub_section: AiSubSection,
     pub ai_status: AiServiceStatus,
-    pub ai_hardware: Option<AiHardwareInfo>,
     pub ai_model: Option<AiModelInfo>,
     pub ai_progress: Option<AiDownloadProgress>,
-    pub ai_runtime: Option<AiRuntimeInfo>,
+    pub ai_ollama_installed: bool,
+    pub ai_llama_cpp_installed: bool,
     pub ai_config: AiConfig,
     pub ai_confirm_remove: bool,
 
@@ -171,15 +171,8 @@ pub enum Message {
     AiPromptRemoveModel,
     AiCancelRemovePrompt,
     AiConfirmRemoveModel,
-    AiLoadModel,
-    AiUnloadModel,
-    AiConfigBackendChanged(AiBackendKind),
-    AiConfigIdleUnloadChanged(String),
-    AiConfigReserveRamChanged(String),
-    AiConfigThreadsChanged(String),
-    AiConfigGpuLayersChanged(String),
-    AiConfigCtxSizeChanged(String),
-    AiSaveAndReloadConfig,
+    AiInstallOllama,
+    AiInstallLlamaCpp,
     AiActionDone(Result<String, String>),
 
     // ducklingAI Bar
@@ -188,9 +181,6 @@ pub enum Message {
     DucklingBarStartService,
     DucklingBarStopService,
     DucklingBarRestartService,
-    DucklingBarInstallModel,
-    DucklingBarUnloadModel,
-    DucklingBarRemoveModel,
     DucklingBarToggleAutostart(bool),
     DucklingBarRepairShortcut,
     DucklingBarOpen,
@@ -253,10 +243,10 @@ impl SettingsApp {
 
             ai_sub_section: AiSubSection::General,
             ai_status: AiServiceStatus::default(),
-            ai_hardware: None,
             ai_model: None,
             ai_progress: None,
-            ai_runtime: None,
+            ai_ollama_installed: false,
+            ai_llama_cpp_installed: false,
             ai_config: AiConfig::default(),
             ai_confirm_remove: false,
 
@@ -291,15 +281,8 @@ impl SettingsApp {
             .map(|m| matches!(m.status.as_str(), "downloading" | "verifying"))
             .unwrap_or(false);
 
-        let bar_installing = matches!(
-            self.duckling_ai_bar.model_state,
-            DucklingBarModelState::Installing { .. }
-        );
-
         if ai_downloading {
             iced::time::every(Duration::from_millis(800)).map(|_| Message::AiPollProgress)
-        } else if bar_installing {
-            iced::time::every(Duration::from_millis(1000)).map(|_| Message::RefreshDucklingBar)
         } else {
             Subscription::none()
         }
@@ -705,10 +688,10 @@ impl SettingsApp {
             Message::AiOverviewLoaded(overview) => {
                 self.busy = false;
                 self.ai_status = overview.status;
-                self.ai_hardware = overview.hardware;
                 self.ai_model = overview.model;
                 self.ai_progress = overview.progress;
-                self.ai_runtime = overview.runtime;
+                self.ai_ollama_installed = overview.ollama_installed;
+                self.ai_llama_cpp_installed = overview.llama_cpp_installed;
                 self.ai_config = overview.config;
                 self.ai_confirm_remove = false;
                 Task::none()
@@ -763,42 +746,17 @@ impl SettingsApp {
                 self.busy = true;
                 Task::perform(ai::remove_model(self.ai_config.clone()), Message::AiActionDone)
             }
-            Message::AiLoadModel => {
-                self.busy = true;
-                Task::perform(ai::load_model(self.ai_config.clone()), Message::AiActionDone)
-            }
-            Message::AiUnloadModel => {
-                self.busy = true;
-                Task::perform(ai::unload_model(self.ai_config.clone()), Message::AiActionDone)
-            }
-            Message::AiConfigBackendChanged(kind) => {
-                self.ai_config.backend_kind = kind;
-                Task::none()
-            }
-            Message::AiConfigIdleUnloadChanged(v) => {
-                self.ai_config.idle_unload_secs = v;
-                Task::none()
-            }
-            Message::AiConfigReserveRamChanged(v) => {
-                self.ai_config.reserve_system_ram_mb = v;
-                Task::none()
-            }
-            Message::AiConfigThreadsChanged(v) => {
-                self.ai_config.llama_cpp_threads = v;
-                Task::none()
-            }
-            Message::AiConfigGpuLayersChanged(v) => {
-                self.ai_config.llama_cpp_gpu_layers = v;
-                Task::none()
-            }
-            Message::AiConfigCtxSizeChanged(v) => {
-                self.ai_config.llama_cpp_ctx_size = v;
-                Task::none()
-            }
-            Message::AiSaveAndReloadConfig => {
+            Message::AiInstallOllama => {
                 self.busy = true;
                 Task::perform(
-                    ai::save_and_reload_config(self.ai_config.clone()),
+                    ai::install_backend_package("ollama"),
+                    Message::AiActionDone,
+                )
+            }
+            Message::AiInstallLlamaCpp => {
+                self.busy = true;
+                Task::perform(
+                    ai::install_backend_package("llama.cpp"),
                     Message::AiActionDone,
                 )
             }
@@ -838,27 +796,6 @@ impl SettingsApp {
                 self.busy = true;
                 Task::perform(
                     duckling_ai::control_user_service("restart"),
-                    Message::DucklingBarActionDone,
-                )
-            }
-            Message::DucklingBarInstallModel => {
-                self.busy = true;
-                Task::perform(
-                    duckling_ai::install_max1_small(),
-                    Message::DucklingBarActionDone,
-                )
-            }
-            Message::DucklingBarUnloadModel => {
-                self.busy = true;
-                Task::perform(
-                    duckling_ai::unload_or_remove_max1_small(false),
-                    Message::DucklingBarActionDone,
-                )
-            }
-            Message::DucklingBarRemoveModel => {
-                self.busy = true;
-                Task::perform(
-                    duckling_ai::unload_or_remove_max1_small(true),
                     Message::DucklingBarActionDone,
                 )
             }

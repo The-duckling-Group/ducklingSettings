@@ -1,6 +1,5 @@
 use crate::models::{
-    AiBackendKind, AiConfig, AiDownloadProgress, AiHardwareInfo, AiModelInfo, AiOverview,
-    AiRuntimeInfo, AiServiceStatus,
+    AiBackendKind, AiConfig, AiDownloadProgress, AiModelInfo, AiOverview, AiServiceStatus,
 };
 use crate::system::run_cmd;
 use serde_json::Value;
@@ -21,6 +20,11 @@ pub async fn load_overview() -> AiOverview {
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| "inactive".to_string());
 
+    let (ollama_installed, llama_cpp_installed) = tokio::join!(
+        is_binary_available(&["ollama"]),
+        is_binary_available(&["llama-server", "llama-cli", "llama"]),
+    );
+
     let status_res = api_request("GET", "/v1/status", false, &config).await;
     let mut status = AiServiceStatus {
         running: false,
@@ -31,10 +35,10 @@ pub async fn load_overview() -> AiOverview {
     let Ok(status_data) = status_res else {
         return AiOverview {
             status,
-            hardware: None,
             model: None,
             progress: None,
-            runtime: None,
+            ollama_installed,
+            llama_cpp_installed,
             config,
         };
     };
@@ -56,15 +60,7 @@ pub async fn load_overview() -> AiOverview {
         .and_then(|v| v.as_str())
         .map(String::from);
 
-    let (hw_res, model_res, runtime_res) = tokio::join!(
-        api_request("GET", "/v1/hardware", false, &config),
-        fetch_default_model(&config),
-        api_request("GET", "/v1/runtime", false, &config),
-    );
-
-    let hardware = hw_res.ok().map(|v| parse_hardware(&v));
-    let model = model_res.ok();
-    let runtime = runtime_res.ok().map(|v| parse_runtime(&v));
+    let model = fetch_default_model(&config).await.ok();
 
     let progress = if matches!(
         model.as_ref().map(|m| m.status.as_str()),
@@ -80,12 +76,26 @@ pub async fn load_overview() -> AiOverview {
 
     AiOverview {
         status,
-        hardware,
         model,
         progress,
-        runtime,
+        ollama_installed,
+        llama_cpp_installed,
         config,
     }
+}
+
+async fn is_binary_available(names: &[&str]) -> bool {
+    for name in names {
+        if run_cmd("which", &[name]).await.is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+pub async fn install_backend_package(pkg: &'static str) -> Result<String, String> {
+    run_cmd("pkexec", &["pacman", "-S", "--noconfirm", pkg]).await?;
+    Ok(format!("{} erfolgreich installiert", pkg))
 }
 
 pub async fn poll_progress(config: AiConfig) -> Result<(AiModelInfo, Option<AiDownloadProgress>), String> {
@@ -127,41 +137,11 @@ pub async fn remove_model(config: AiConfig) -> Result<String, String> {
     Ok("Modell Max-1-Small entfernt".to_string())
 }
 
-pub async fn load_model(config: AiConfig) -> Result<String, String> {
-    api_request("POST", "/v1/models/max-1-small/load", true, &config).await?;
-    Ok("Modell Max-1-Small geladen".to_string())
-}
-
-pub async fn unload_model(config: AiConfig) -> Result<String, String> {
-    api_request("POST", "/v1/models/max-1-small/unload", true, &config).await?;
-    Ok("Modell entladen".to_string())
-}
-
 pub async fn load_config() -> AiConfig {
     let Ok(raw) = tokio::fs::read_to_string(CONFIG_PATH).await else {
         return AiConfig::default();
     };
     parse_config_toml(&raw)
-}
-
-pub async fn save_and_reload_config(cfg: AiConfig) -> Result<String, String> {
-    let existing = tokio::fs::read_to_string(CONFIG_PATH)
-        .await
-        .unwrap_or_default();
-    let updated_toml = update_config_toml(&existing, &cfg)?;
-
-    let tmp_path = "/tmp/ducklingai-config.toml.tmp";
-    tokio::fs::write(tmp_path, updated_toml.as_bytes())
-        .await
-        .map_err(|e| format!("Temporäre Config konnte nicht geschrieben werden: {}", e))?;
-
-    let cmd = format!(
-        "mkdir -p /etc/ducklingai && mv {} {} && chmod 644 {} && ducklingai-services --validate-config && systemctl restart {}",
-        tmp_path, CONFIG_PATH, CONFIG_PATH, SERVICE_NAME
-    );
-
-    run_cmd("pkexec", &["sh", "-c", &cmd]).await?;
-    Ok("Konfiguration gespeichert, validiert und Service neu gestartet".to_string())
 }
 
 async fn fetch_default_model(config: &AiConfig) -> Result<AiModelInfo, String> {
@@ -189,7 +169,6 @@ async fn fetch_default_model(config: &AiConfig) -> Result<AiModelInfo, String> {
     Ok(AiModelInfo {
         name: "Max-1-Small".to_string(),
         status: "not_installed".to_string(),
-        ..Default::default()
     })
 }
 
@@ -393,57 +372,6 @@ fn format_api_error(code: &str, message: &str) -> String {
     }
 }
 
-fn parse_hardware(v: &Value) -> AiHardwareInfo {
-    let assessment_obj = v.get("default_model_assessment");
-    let assessment = assessment_obj
-        .and_then(|a| a.get("status").or_else(|| a.get("level")).or_else(|| a.get("assessment")))
-        .and_then(|s| s.as_str())
-        .or_else(|| assessment_obj.and_then(|a| a.as_str()))
-        .unwrap_or("unknown")
-        .to_string();
-
-    let warnings = assessment_obj
-        .and_then(|a| a.get("warnings"))
-        .or_else(|| v.get("warnings"))
-        .and_then(|w| w.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| item.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    AiHardwareInfo {
-        cpu: v
-            .get("cpu")
-            .or_else(|| v.get("cpu_model"))
-            .and_then(|s| s.as_str())
-            .unwrap_or("Unbekannt")
-            .to_string(),
-        cores: v
-            .get("cores")
-            .or_else(|| v.get("cpu_cores"))
-            .and_then(|c| c.as_u64())
-            .unwrap_or(0) as u32,
-        total_ram_mb: v
-            .get("total_ram_mb")
-            .or_else(|| v.get("ram_total_mb"))
-            .and_then(|r| r.as_u64())
-            .unwrap_or(0),
-        available_ram_mb: v
-            .get("available_ram_mb")
-            .or_else(|| v.get("ram_available_mb"))
-            .and_then(|r| r.as_u64())
-            .unwrap_or(0),
-        recommended_threads: v
-            .get("recommended_threads")
-            .and_then(|t| t.as_u64())
-            .unwrap_or(4) as u32,
-        assessment,
-        warnings,
-    }
-}
-
 fn parse_model(v: &Value) -> AiModelInfo {
     AiModelInfo {
         name: v
@@ -456,21 +384,6 @@ fn parse_model(v: &Value) -> AiModelInfo {
             .and_then(|s| s.as_str())
             .unwrap_or("not_installed")
             .to_string(),
-        installed_version: v
-            .get("installed_version")
-            .and_then(|s| s.as_str())
-            .map(String::from),
-        available_version: v
-            .get("available_version")
-            .and_then(|s| s.as_str())
-            .map(String::from),
-        integrity_ok: v.get("integrity_ok").and_then(|b| b.as_bool()),
-        integrity_issue: v
-            .get("integrity_issue")
-            .and_then(|s| s.as_str())
-            .map(String::from),
-        expected_bytes: v.get("expected_bytes").and_then(|n| n.as_u64()),
-        downloaded_bytes: v.get("downloaded_bytes").and_then(|n| n.as_u64()),
     }
 }
 
@@ -500,32 +413,6 @@ fn parse_progress(v: &Value) -> AiDownloadProgress {
             .and_then(|n| n.as_f64())
             .unwrap_or(0.0) as f32,
         eta_secs: v.get("eta_secs").and_then(|n| n.as_u64()),
-    }
-}
-
-fn parse_runtime(v: &Value) -> AiRuntimeInfo {
-    AiRuntimeInfo {
-        state: v
-            .get("state")
-            .or_else(|| v.get("status"))
-            .and_then(|s| s.as_str())
-            .unwrap_or("unloaded")
-            .to_string(),
-        loaded_model: v
-            .get("loaded_model")
-            .and_then(|s| s.as_str())
-            .map(String::from),
-        active_requests: v
-            .get("active_requests")
-            .and_then(|n| n.as_u64())
-            .unwrap_or(0),
-        total_requests: v
-            .get("total_requests")
-            .and_then(|n| n.as_u64())
-            .unwrap_or(0),
-        seconds_until_idle_unload: v
-            .get("seconds_until_idle_unload")
-            .and_then(|n| n.as_u64()),
     }
 }
 
@@ -579,6 +466,7 @@ pub fn parse_config_toml(raw: &str) -> AiConfig {
     cfg
 }
 
+#[cfg(test)]
 pub fn update_config_toml(existing: &str, cfg: &AiConfig) -> Result<String, String> {
     let mut doc: toml::Table = if existing.trim().is_empty() {
         toml::Table::new()
