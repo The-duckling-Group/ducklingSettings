@@ -2,11 +2,23 @@ use crate::app::{Message, SettingsApp};
 use crate::models::Section;
 use crate::theme::{self, colors};
 use crate::ui::icons;
+use iced::font::{self, Font};
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let mut nav = column![].spacing(4);
+    let title = container(
+        text("ducklingOS Settings")
+            .size(16)
+            .font(Font {
+                weight: font::Weight::Bold,
+                ..Font::DEFAULT
+            })
+            .color(colors::TEXT_PRIMARY),
+    )
+    .padding([4, 12]);
+
+    let mut nav = column![title].spacing(4);
 
     for section in Section::ALL {
         let selected = app.active_section == section;
