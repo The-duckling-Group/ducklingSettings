@@ -13,7 +13,6 @@ pub async fn load_displays() -> Result<Vec<DisplayOutput>, String> {
     };
 
     for item in arr {
-        let id = item.get("id").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
         let name = item
             .get("name")
             .and_then(|v| v.as_str())
@@ -85,7 +84,6 @@ pub async fn load_displays() -> Result<Vec<DisplayOutput>, String> {
         });
 
         outputs.push(DisplayOutput {
-            id,
             name,
             enabled,
             scale,

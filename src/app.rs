@@ -51,7 +51,6 @@ pub struct SettingsApp {
 
     // 7. System & Updates
     pub system_info: SystemInfo,
-    pub update_log: String,
     pub updating: bool,
 
     // 8. Feedback
@@ -197,7 +196,6 @@ impl SettingsApp {
             password_confirm: String::new(),
 
             system_info: SystemInfo::default(),
-            update_log: String::new(),
             updating: false,
 
             feedback_category: FeedbackCategory::BugReport,
@@ -216,7 +214,7 @@ impl SettingsApp {
     }
 
     pub fn theme(&self) -> Theme {
-        theme::obsidian_theme()
+        theme::minimalist_theme()
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -613,7 +611,6 @@ impl SettingsApp {
             }
             Message::StartSystemUpdate => {
                 self.updating = true;
-                self.update_log = "Starte ducklingOS System-Update...\n".to_string();
                 Task::perform(
                     system_update::run_system_update(),
                     Message::SystemUpdateFinished,
@@ -622,19 +619,17 @@ impl SettingsApp {
             Message::SystemUpdateFinished(res) => {
                 self.updating = false;
                 match res {
-                    Ok(out) => {
-                        self.update_log.push_str(&out);
-                        iced::window::get_latest().and_then(iced::window::close)
+                    Ok(_) => {
+                        self.banner = Some(Banner::Info("Update abgeschlossen".to_string()));
                     }
                     Err(e) => {
-                        self.update_log.push_str(&format!("\n[Fehler] {}", e));
                         self.banner = Some(Banner::Error(e));
-                        Task::perform(
-                            system_update::load_system_info(),
-                            Message::SystemInfoLoaded,
-                        )
                     }
                 }
+                Task::perform(
+                    system_update::load_system_info(),
+                    Message::SystemInfoLoaded,
+                )
             }
 
             // 8. Feedback

@@ -1,7 +1,7 @@
 use crate::app::{Message, SettingsApp};
 use crate::models::{ColorSchemeMode, WallpaperEntry};
 use crate::theme::{self, colors};
-use crate::ui::{card, section_header};
+use crate::ui::{group_box, section_header, section_label, setting_row, setting_rows};
 use iced::widget::{
     button, column, container, horizontal_space, image, row, text, toggler,
 };
@@ -9,67 +9,47 @@ use iced::{Alignment, ContentFit, Element, Length};
 use std::collections::BTreeMap;
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let header = row![
-        section_header(
-            "Wallpapers & Design",
-            "Obsidian-Farbschema, KDE-Design & ducklingOS Wallpaper-Packs"
-        ),
-        horizontal_space(),
-        button(text(if app.busy {
+    let sync_btn = button(
+        text(if app.busy {
             "Synchronisiere..."
         } else {
             "Nach neuen Wallpapers suchen"
-        }))
-        .padding([10, 16])
-        .on_press_maybe((!app.busy).then_some(Message::SyncWallpapers))
-        .style(theme::primary_button),
-    ]
-    .align_y(Alignment::Center);
+        })
+        .size(12),
+    )
+    .padding([7, 14])
+    .on_press_maybe((!app.busy).then_some(Message::SyncWallpapers))
+    .style(theme::secondary_button);
+
+    let header = section_header("Wallpapers & Design", Some(sync_btn.into()));
 
     let is_dark = app.color_scheme == ColorSchemeMode::Dark;
-    let theme_card = card(
+    let appearance_rows = setting_rows(vec![setting_row(
+        "Dunkles Erscheinungsbild",
+        Some(app.color_scheme.kde_scheme_name()),
         row![
-            column![
-                text("System-Erscheinungsbild")
-                    .size(16)
-                    .color(colors::TEXT_PLATINUM),
-                text(format!(
-                    "Aktives KDE-Farbschema: {}",
-                    app.color_scheme.kde_scheme_name()
-                ))
+            text(if is_dark { "Dark" } else { "Light" })
                 .size(13)
-                .color(colors::MUTED_VIOLET_GRAY),
-            ]
-            .spacing(4),
-            horizontal_space(),
-            text("Light").size(13).color(colors::MUTED_VIOLET_GRAY),
+                .color(colors::TEXT_MUTED),
             toggler(is_dark)
                 .on_toggle(Message::ToggleColorScheme)
-                .style(theme::obsidian_toggler),
-            text("Dark").size(13).color(colors::ACCENT_YELLOW),
+                .style(theme::minimal_toggler),
         ]
-        .spacing(12)
+        .spacing(10)
         .align_y(Alignment::Center),
-    );
+    )]);
 
-    let mut content = column![header, theme_card].spacing(18);
+    let mut content = column![header, appearance_rows].spacing(20);
 
     if app.wallpapers.is_empty() {
-        content = content.push(card(
-            column![
-                text("Keine Wallpapers gefunden")
-                    .size(16)
-                    .color(colors::TEXT_PLATINUM),
-                text("Lege Bilder unter /usr/share/wallpapers/ducklingOS/<PACKNAME>/ ab oder klicke auf „Nach neuen Wallpapers suchen“.")
-                    .size(13)
-                    .color(colors::MUTED_VIOLET_GRAY),
-                button(text("Neu laden"))
-                    .padding([8, 14])
-                    .on_press(Message::RefreshWallpapers)
-                    .style(theme::secondary_button),
-            ]
-            .spacing(10),
-        ));
+        content = content.push(group_box(setting_row(
+            "Keine Wallpapers gefunden",
+            Some("/usr/share/wallpapers/ducklingOS/<PACKNAME>/"),
+            button(text("Neu laden").size(12))
+                .padding([7, 14])
+                .on_press(Message::RefreshWallpapers)
+                .style(theme::secondary_button),
+        )));
         return content.into();
     }
 
@@ -87,31 +67,35 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
                 let preview: Element<'_, Message> = if let Some(handle) = &wp.thumbnail {
                     image(handle.clone())
                         .width(Length::Fill)
-                        .height(Length::Fixed(120.0))
+                        .height(Length::Fixed(110.0))
                         .content_fit(ContentFit::Cover)
                         .into()
                 } else {
-                    container(text("Vorschau nicht verfügbar").size(12).color(colors::MUTED_VIOLET_GRAY))
-                        .width(Length::Fill)
-                        .height(Length::Fixed(120.0))
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .into()
+                    container(
+                        text("Keine Vorschau")
+                            .size(11)
+                            .color(colors::TEXT_MUTED),
+                    )
+                    .width(Length::Fill)
+                    .height(Length::Fixed(110.0))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .into()
                 };
 
                 let tile = button(
                     column![
                         preview,
-                        text(&wp.name).size(13).color(if selected {
-                            colors::ACCENT_YELLOW
+                        text(&wp.name).size(12).color(if selected {
+                            colors::TEXT_PRIMARY
                         } else {
-                            colors::TEXT_PLATINUM
+                            colors::TEXT_SECONDARY
                         }),
                     ]
-                    .spacing(8),
+                    .spacing(6),
                 )
                 .width(Length::FillPortion(1))
-                .padding(10)
+                .padding(8)
                 .on_press(Message::ApplyWallpaper(wp.path.clone()))
                 .style(theme::wallpaper_tile_button(selected));
 
@@ -123,22 +107,20 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
             grid = grid.push(row_items);
         }
 
-        content = content.push(card(
+        content = content.push(
             column![
                 row![
-                    text(format!("Pack: {}", pack_name))
-                        .size(16)
-                        .color(colors::HEADER_LAVENDER),
+                    section_label(pack_name),
                     horizontal_space(),
                     text(format!("{} Bilder", items.len()))
-                        .size(12)
-                        .color(colors::MUTED_VIOLET_GRAY),
+                        .size(11)
+                        .color(colors::TEXT_MUTED),
                 ]
                 .align_y(Alignment::Center),
                 grid
             ]
-            .spacing(12),
-        ));
+            .spacing(10),
+        );
     }
 
     content.into()

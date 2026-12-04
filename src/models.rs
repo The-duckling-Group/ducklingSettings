@@ -42,14 +42,14 @@ impl Section {
 
     pub fn badge(self) -> &'static str {
         match self {
-            Section::Wallpapers => "🎨",
-            Section::Network => "📶",
+            Section::Wallpapers => "◐",
+            Section::Network => "◎",
             Section::Bluetooth => "ᛒ",
-            Section::DisplayAudio => "🖥",
+            Section::DisplayAudio => "◫",
             Section::Input => "⌨",
-            Section::Users => "👤",
-            Section::SystemUpdate => "⚙",
-            Section::Feedback => "💬",
+            Section::Users => "◉",
+            Section::SystemUpdate => "↻",
+            Section::Feedback => "✉",
         }
     }
 }
@@ -134,7 +134,6 @@ impl fmt::Display for DisplayMode {
 
 #[derive(Debug, Clone)]
 pub struct DisplayOutput {
-    pub id: u32,
     pub name: String,
     pub enabled: bool,
     pub scale: f32,

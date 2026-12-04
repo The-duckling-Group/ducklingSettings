@@ -1,27 +1,24 @@
 use crate::app::{Message, SettingsApp};
 use crate::models::Section;
 use crate::theme::{self, colors};
-use iced::widget::{button, column, container, row, text, vertical_space};
+use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let brand = column![
-        text("ducklingOS").size(20).color(colors::ACCENT_YELLOW),
-        text("Systemeinstellungen")
-            .size(12)
-            .color(colors::MUTED_VIOLET_GRAY),
-    ]
-    .spacing(2)
-    .padding([4, 8]);
-
-    let mut nav = column![brand].spacing(8);
+    let mut nav = column![].spacing(4);
 
     for section in Section::ALL {
         let selected = app.active_section == section;
+        let glyph_color = if selected {
+            colors::TEXT_PRIMARY
+        } else {
+            colors::TEXT_MUTED
+        };
+
         let btn = button(
             row![
-                text(section.badge()).size(15),
-                text(section.label()).size(14),
+                text(section.badge()).size(14).color(glyph_color),
+                text(section.label()).size(13),
             ]
             .spacing(10)
             .align_y(Alignment::Center),
@@ -34,21 +31,10 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
         nav = nav.push(btn);
     }
 
-    let version_label = if app.system_info.version.is_empty() {
-        "Obsidian Edition".to_string()
-    } else {
-        format!("{} · {}", app.system_info.version, app.system_info.codename)
-    };
-
-    nav = nav.push(vertical_space());
-    nav = nav.push(
-        container(text(version_label).size(11).color(colors::MUTED_VIOLET_GRAY)).padding([6, 8]),
-    );
-
     container(nav)
-        .width(Length::Fixed(245.0))
+        .width(Length::Fixed(220.0))
         .height(Length::Fill)
-        .padding(16)
+        .padding([20, 14])
         .style(theme::sidebar_container)
         .into()
 }

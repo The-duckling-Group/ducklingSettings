@@ -1,148 +1,132 @@
 use crate::app::{Message, SettingsApp};
 use crate::theme::{self, colors};
-use crate::ui::{card, section_header};
+use crate::ui::{hairline, section_header, section_label, setting_row, setting_rows};
 use iced::widget::{
     button, column, container, horizontal_space, row, slider, text, text_input, toggler,
 };
 use iced::{Alignment, Element, Length};
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let header = row![
-        section_header(
-            "Tastatur & Eingabegeräte",
-            "Layouts, Modell & Varianten (localectl / kxkbrc) sowie Maus & Touchpad"
-        ),
-        horizontal_space(),
-        button(text("Aktualisieren"))
-            .padding([8, 14])
-            .on_press(Message::RefreshInput)
-            .style(theme::secondary_button),
-    ]
-    .align_y(Alignment::Center);
+    let refresh_btn = button(text("Aktualisieren").size(12))
+        .padding([7, 14])
+        .on_press(Message::RefreshInput)
+        .style(theme::secondary_button);
 
-    let mut layout_chips = row![].spacing(8);
+    let header = section_header("Tastatur & Eingabegeräte", Some(refresh_btn.into()));
+
+    let mut layout_chips = row![].spacing(6);
     for (idx, code) in app.input.layouts.iter().enumerate() {
         layout_chips = layout_chips.push(
             container(
                 row![
-                    text(code).size(13).color(colors::ACCENT_YELLOW),
-                    button(text("✕").size(11))
-                        .padding([2, 6])
+                    text(code).size(12).color(colors::TEXT_PRIMARY),
+                    button(text("✕").size(10))
+                        .padding([1, 5])
                         .on_press_maybe(
                             (app.input.layouts.len() > 1)
                                 .then_some(Message::RemoveKeyboardLayout(idx))
                         )
-                        .style(theme::secondary_button),
+                        .style(theme::ghost_button),
                 ]
-                .spacing(6)
+                .spacing(4)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 10])
-            .style(theme::badge_container(true)),
+            .padding([4, 9])
+            .style(theme::pill_badge(true)),
         );
     }
 
-    let keyboard_card = card(
-        column![
-            text("Tastaturlayouts & Modell")
-                .size(16)
-                .color(colors::HEADER_LAVENDER),
-            layout_chips,
+    let keyboard_rows = setting_rows(vec![
+        setting_row("Aktive Layouts", None, layout_chips),
+        setting_row(
+            "Layout hinzufügen",
+            Some("z. B. de, us, fr"),
             row![
-                text_input("Layout-Code (z. B. de, us, fr)", &app.new_layout_input)
+                text_input("de", &app.new_layout_input)
                     .on_input(Message::NewLayoutInputChanged)
                     .on_submit(Message::AddKeyboardLayout)
-                    .padding(10)
-                    .style(theme::obsidian_input),
-                button(text("Hinzufügen"))
-                    .padding([10, 14])
+                    .padding(8)
+                    .width(Length::Fixed(140.0))
+                    .style(theme::minimal_input),
+                button(text("Hinzufügen").size(12))
+                    .padding([8, 12])
                     .on_press(Message::AddKeyboardLayout)
                     .style(theme::secondary_button),
             ]
-            .spacing(10),
-            row![
-                column![
-                    text("Tastaturmodell")
-                        .size(12)
-                        .color(colors::MUTED_VIOLET_GRAY),
-                    text_input("pc105", &app.input.model)
-                        .on_input(Message::KeyboardModelChanged)
-                        .padding(10)
-                        .style(theme::obsidian_input),
-                ]
-                .spacing(4)
-                .width(Length::FillPortion(1)),
-                column![
-                    text("Variante (optional, z. B. nodeadkeys)")
-                        .size(12)
-                        .color(colors::MUTED_VIOLET_GRAY),
-                    text_input("Standard", &app.input.variant)
-                        .on_input(Message::KeyboardVariantChanged)
-                        .padding(10)
-                        .style(theme::obsidian_input),
-                ]
-                .spacing(4)
-                .width(Length::FillPortion(1)),
-            ]
-            .spacing(12),
-            row![
-                horizontal_space(),
-                button(text("Tastatur-Einstellungen anwenden"))
-                    .padding([10, 16])
-                    .on_press(Message::ApplyKeyboardSettings)
-                    .style(theme::primary_button),
-            ],
-        ]
-        .spacing(12),
-    );
+            .spacing(8),
+        ),
+        setting_row(
+            "Tastaturmodell",
+            None,
+            text_input("pc105", &app.input.model)
+                .on_input(Message::KeyboardModelChanged)
+                .padding(8)
+                .width(Length::Fixed(220.0))
+                .style(theme::minimal_input),
+        ),
+        setting_row(
+            "Variante",
+            Some("Optional, z. B. nodeadkeys"),
+            text_input("Standard", &app.input.variant)
+                .on_input(Message::KeyboardVariantChanged)
+                .padding(8)
+                .width(Length::Fixed(220.0))
+                .style(theme::minimal_input),
+        ),
+    ]);
 
-    let pointer_card = card(
-        column![
-            text("Maus & Touchpad")
-                .size(16)
-                .color(colors::HEADER_LAVENDER),
+    let kb_apply = row![
+        horizontal_space(),
+        button(text("Tastatur anwenden").size(12))
+            .padding([8, 16])
+            .on_press(Message::ApplyKeyboardSettings)
+            .style(theme::primary_button),
+    ];
+
+    let pointer_rows = setting_rows(vec![
+        setting_row(
+            "Zeigergeschwindigkeit",
+            None,
             row![
-                text(format!(
-                    "Zeigergeschwindigkeit: {:.2}",
-                    app.input.pointer_speed
-                ))
-                .size(13)
-                .color(colors::TEXT_PLATINUM)
-                .width(Length::Fixed(220.0)),
+                text(format!("{:.2}", app.input.pointer_speed))
+                    .size(13)
+                    .color(colors::TEXT_MUTED)
+                    .width(Length::Fixed(42.0)),
                 slider(-1.0..=1.0, app.input.pointer_speed, Message::PointerSpeedChanged)
                     .step(0.05_f32)
-                    .style(theme::obsidian_slider),
+                    .width(Length::Fixed(200.0))
+                    .style(theme::minimal_slider),
             ]
-            .spacing(12)
+            .spacing(10)
             .align_y(Alignment::Center),
-            row![
-                column![
-                    text("Natürliches Scrollen (Natural Scrolling)")
-                        .size(14)
-                        .color(colors::TEXT_PLATINUM),
-                    text("Kehrt die Scrollrichtung für Touchpad und Maus um.")
-                        .size(12)
-                        .color(colors::MUTED_VIOLET_GRAY),
-                ]
-                .spacing(2),
-                horizontal_space(),
-                toggler(app.input.natural_scrolling)
-                    .on_toggle(Message::ToggleNaturalScrolling)
-                    .style(theme::obsidian_toggler),
-            ]
-            .align_y(Alignment::Center),
-            row![
-                horizontal_space(),
-                button(text("Maus-Einstellungen speichern"))
-                    .padding([10, 16])
-                    .on_press(Message::ApplyPointerSettings)
-                    .style(theme::primary_button),
-            ],
-        ]
-        .spacing(14),
-    );
+        ),
+        setting_row(
+            "Natürliches Scrollen",
+            Some("Kehrt die Scrollrichtung um"),
+            toggler(app.input.natural_scrolling)
+                .on_toggle(Message::ToggleNaturalScrolling)
+                .style(theme::minimal_toggler),
+        ),
+    ]);
 
-    column![header, keyboard_card, pointer_card]
-        .spacing(18)
-        .into()
+    let ptr_apply = row![
+        horizontal_space(),
+        button(text("Maus speichern").size(12))
+            .padding([8, 16])
+            .on_press(Message::ApplyPointerSettings)
+            .style(theme::primary_button),
+    ];
+
+    column![
+        header,
+        section_label("Tastatur"),
+        keyboard_rows,
+        kb_apply,
+        hairline(),
+        section_label("Maus & Touchpad"),
+        pointer_rows,
+        ptr_apply,
+    ]
+    .spacing(12)
+    .into()
 }

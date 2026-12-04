@@ -1,35 +1,38 @@
 use iced::widget::{button, container, pick_list, slider, text_input, toggler};
-use iced::{Border, Color, Shadow, Theme, Vector};
+use iced::{Border, Color, Theme};
 
-/// Obsidian color palette for ducklingOS.
+/// 1:1 Minimalist light palette inspired by the reference design.
 pub mod colors {
     use iced::Color;
 
-    pub const BG_DEEP_VIOLET: Color = Color::from_rgb(0.086, 0.043, 0.141); // #160b24
-    pub const BG_SIDEBAR: Color = Color::from_rgb(0.067, 0.031, 0.114); // #11081d
-    pub const BG_CARD: Color = Color::from_rgb(0.122, 0.067, 0.196); // #1f1132
-    pub const BG_ELEVATED: Color = Color::from_rgb(0.165, 0.094, 0.259); // #2a1842
-    pub const SURFACE_DARK_VIOLET: Color = Color::from_rgb(0.227, 0.133, 0.329); // #3a2254
-    pub const BORDER_SUBTLE: Color = Color::from_rgb(0.298, 0.184, 0.431); // #4c2f6e
+    pub const BG_WHITE: Color = Color::from_rgb(1.0, 1.0, 1.0); // #ffffff
+    pub const BG_SURFACE: Color = Color::from_rgb(0.980, 0.980, 0.984); // #fafafa
+    pub const BG_PILL: Color = Color::from_rgb(0.949, 0.953, 0.961); // #f2f3f5
+    pub const BG_PILL_HOVER: Color = Color::from_rgb(0.918, 0.922, 0.933); // #eaebee
+    pub const HAIRLINE: Color = Color::from_rgb(0.918, 0.922, 0.937); // #eaebf0
+    pub const BORDER_SUBTLE: Color = Color::from_rgb(0.847, 0.855, 0.875); // #d8dae0
 
-    pub const ACCENT_YELLOW: Color = Color::from_rgb(0.961, 0.878, 0.259); // #f5e042
-    pub const ACCENT_YELLOW_HOVER: Color = Color::from_rgb(0.980, 0.914, 0.420);
-    pub const HEADER_LAVENDER: Color = Color::from_rgb(0.655, 0.545, 0.980); // #a78bfa
-    pub const MUTED_VIOLET_GRAY: Color = Color::from_rgb(0.494, 0.424, 0.600); // #7e6c99
-    pub const TEXT_PLATINUM: Color = Color::from_rgb(0.886, 0.910, 0.941); // #e2e8f0
+    pub const TEXT_PRIMARY: Color = Color::from_rgb(0.094, 0.094, 0.106); // #18181b
+    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.247, 0.247, 0.275); // #3f3f46
+    pub const TEXT_MUTED: Color = Color::from_rgb(0.612, 0.639, 0.686); // #9ca3af
 
-    pub const DANGER: Color = Color::from_rgb(0.973, 0.443, 0.443); // #f87171
-    pub const SUCCESS: Color = Color::from_rgb(0.290, 0.871, 0.502); // #4ade80
+    pub const TOGGLE_ON: Color = Color::from_rgb(0.247, 0.247, 0.275); // #3f3f46
+    pub const TOGGLE_OFF: Color = Color::from_rgb(0.898, 0.906, 0.922); // #e5e7eb
+
+    pub const ACCENT_DARK: Color = Color::from_rgb(0.094, 0.094, 0.106); // #18181b
+    pub const ACCENT_DARK_HOVER: Color = Color::from_rgb(0.180, 0.180, 0.204); // #2e2e34
+
+    pub const DANGER: Color = Color::from_rgb(0.863, 0.149, 0.149); // #dc2626
+    pub const SUCCESS: Color = Color::from_rgb(0.086, 0.639, 0.290); // #16a34a
 }
 
-/// Build the custom `iced::Theme` matching the Obsidian palette.
-pub fn obsidian_theme() -> Theme {
+pub fn minimalist_theme() -> Theme {
     Theme::custom(
-        "ducklingOS Obsidian".to_string(),
+        "ducklingOS Minimal".to_string(),
         iced::theme::Palette {
-            background: colors::BG_DEEP_VIOLET,
-            text: colors::TEXT_PLATINUM,
-            primary: colors::ACCENT_YELLOW,
+            background: colors::BG_WHITE,
+            text: colors::TEXT_PRIMARY,
+            primary: colors::ACCENT_DARK,
             success: colors::SUCCESS,
             danger: colors::DANGER,
         },
@@ -38,61 +41,42 @@ pub fn obsidian_theme() -> Theme {
 
 pub fn sidebar_container(_theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(colors::BG_SIDEBAR.into()),
-        border: Border {
-            color: colors::BORDER_SUBTLE,
-            width: 0.0,
-            radius: 0.0.into(),
-        },
+        background: Some(colors::BG_WHITE.into()),
         ..Default::default()
     }
 }
 
-pub fn card_container(_theme: &Theme) -> container::Style {
+pub fn hairline_divider(_theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(colors::BG_CARD.into()),
-        border: Border {
-            color: colors::BORDER_SUBTLE,
-            width: 1.0,
-            radius: 12.0.into(),
-        },
-        shadow: Shadow {
-            color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
-            offset: Vector::new(0.0, 4.0),
-            blur_radius: 12.0,
-        },
+        background: Some(colors::HAIRLINE.into()),
         ..Default::default()
     }
 }
 
-pub fn elevated_container(_theme: &Theme) -> container::Style {
+pub fn group_container(_theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(colors::BG_ELEVATED.into()),
+        background: Some(colors::BG_SURFACE.into()),
         border: Border {
-            color: colors::BORDER_SUBTLE,
+            color: colors::HAIRLINE,
             width: 1.0,
-            radius: 8.0.into(),
+            radius: 10.0.into(),
         },
         ..Default::default()
     }
 }
 
-pub fn badge_container(active: bool) -> impl Fn(&Theme) -> container::Style {
+pub fn pill_badge(active: bool) -> impl Fn(&Theme) -> container::Style {
     move |_theme| container::Style {
         background: Some(
             if active {
-                Color::from_rgba(0.961, 0.878, 0.259, 0.16)
+                colors::BG_PILL
             } else {
-                colors::SURFACE_DARK_VIOLET
+                colors::BG_SURFACE
             }
             .into(),
         ),
         border: Border {
-            color: if active {
-                colors::ACCENT_YELLOW
-            } else {
-                colors::BORDER_SUBTLE
-            },
+            color: colors::HAIRLINE,
             width: 1.0,
             radius: 999.0.into(),
         },
@@ -102,9 +86,9 @@ pub fn badge_container(active: bool) -> impl Fn(&Theme) -> container::Style {
 
 pub fn banner_error(_theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(Color::from_rgba(0.973, 0.443, 0.443, 0.14).into()),
+        background: Some(Color::from_rgba(0.863, 0.149, 0.149, 0.08).into()),
         border: Border {
-            color: colors::DANGER,
+            color: Color::from_rgba(0.863, 0.149, 0.149, 0.30),
             width: 1.0,
             radius: 8.0.into(),
         },
@@ -114,9 +98,9 @@ pub fn banner_error(_theme: &Theme) -> container::Style {
 
 pub fn banner_success(_theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(Color::from_rgba(0.290, 0.871, 0.502, 0.14).into()),
+        background: Some(Color::from_rgba(0.086, 0.639, 0.290, 0.08).into()),
         border: Border {
-            color: colors::SUCCESS,
+            color: Color::from_rgba(0.086, 0.639, 0.290, 0.30),
             width: 1.0,
             radius: 8.0.into(),
         },
@@ -126,7 +110,7 @@ pub fn banner_success(_theme: &Theme) -> container::Style {
 
 pub fn modal_backdrop(_theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(Color::from_rgba(0.04, 0.02, 0.08, 0.82).into()),
+        background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.35).into()),
         ..Default::default()
     }
 }
@@ -134,9 +118,9 @@ pub fn modal_backdrop(_theme: &Theme) -> container::Style {
 pub fn nav_button(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
         let bg = if selected {
-            colors::SURFACE_DARK_VIOLET
+            colors::BG_PILL
         } else if matches!(status, button::Status::Hovered) {
-            colors::BG_ELEVATED
+            colors::BG_SURFACE
         } else {
             Color::TRANSPARENT
         };
@@ -144,18 +128,14 @@ pub fn nav_button(selected: bool) -> impl Fn(&Theme, button::Status) -> button::
         button::Style {
             background: Some(bg.into()),
             text_color: if selected {
-                colors::ACCENT_YELLOW
+                colors::TEXT_PRIMARY
             } else {
-                colors::TEXT_PLATINUM
+                colors::TEXT_SECONDARY
             },
             border: Border {
-                color: if selected {
-                    colors::ACCENT_YELLOW
-                } else {
-                    Color::TRANSPARENT
-                },
-                width: if selected { 1.0 } else { 0.0 },
-                radius: 8.0.into(),
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: 10.0.into(),
             },
             ..Default::default()
         }
@@ -164,13 +144,13 @@ pub fn nav_button(selected: bool) -> impl Fn(&Theme, button::Status) -> button::
 
 pub fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {
     let bg = match status {
-        button::Status::Hovered => colors::ACCENT_YELLOW_HOVER,
-        button::Status::Disabled => colors::SURFACE_DARK_VIOLET,
-        _ => colors::ACCENT_YELLOW,
+        button::Status::Hovered => colors::ACCENT_DARK_HOVER,
+        button::Status::Disabled => colors::BG_PILL,
+        _ => colors::ACCENT_DARK,
     };
     let text_color = match status {
-        button::Status::Disabled => colors::MUTED_VIOLET_GRAY,
-        _ => colors::BG_DEEP_VIOLET,
+        button::Status::Disabled => colors::TEXT_MUTED,
+        _ => colors::BG_WHITE,
     };
 
     button::Style {
@@ -186,18 +166,35 @@ pub fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {
 
 pub fn secondary_button(_theme: &Theme, status: button::Status) -> button::Style {
     let bg = match status {
-        button::Status::Hovered => colors::BG_ELEVATED,
-        button::Status::Disabled => colors::BG_CARD,
-        _ => colors::SURFACE_DARK_VIOLET,
+        button::Status::Hovered => colors::BG_PILL_HOVER,
+        button::Status::Disabled => colors::BG_SURFACE,
+        _ => colors::BG_PILL,
     };
 
     button::Style {
         background: Some(bg.into()),
-        text_color: colors::TEXT_PLATINUM,
+        text_color: colors::TEXT_PRIMARY,
         border: Border {
-            color: colors::BORDER_SUBTLE,
-            width: 1.0,
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: 8.0.into(),
+        },
+        ..Default::default()
+    }
+}
+
+pub fn ghost_button(_theme: &Theme, status: button::Status) -> button::Style {
+    let bg = match status {
+        button::Status::Hovered => colors::BG_PILL,
+        _ => Color::TRANSPARENT,
+    };
+
+    button::Style {
+        background: Some(bg.into()),
+        text_color: colors::TEXT_MUTED,
+        border: Border {
+            radius: 6.0.into(),
+            ..Default::default()
         },
         ..Default::default()
     }
@@ -205,16 +202,16 @@ pub fn secondary_button(_theme: &Theme, status: button::Status) -> button::Style
 
 pub fn danger_button(_theme: &Theme, status: button::Status) -> button::Style {
     let bg = match status {
-        button::Status::Hovered => Color::from_rgba(0.973, 0.443, 0.443, 0.28),
-        _ => Color::from_rgba(0.973, 0.443, 0.443, 0.16),
+        button::Status::Hovered => Color::from_rgba(0.863, 0.149, 0.149, 0.14),
+        _ => Color::from_rgba(0.863, 0.149, 0.149, 0.08),
     };
 
     button::Style {
         background: Some(bg.into()),
         text_color: colors::DANGER,
         border: Border {
-            color: colors::DANGER,
-            width: 1.0,
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: 8.0.into(),
         },
         ..Default::default()
@@ -224,19 +221,19 @@ pub fn danger_button(_theme: &Theme, status: button::Status) -> button::Style {
 pub fn wallpaper_tile_button(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
         let border_color = if selected {
-            colors::ACCENT_YELLOW
+            colors::ACCENT_DARK
         } else if matches!(status, button::Status::Hovered) {
-            colors::HEADER_LAVENDER
-        } else {
             colors::BORDER_SUBTLE
+        } else {
+            colors::HAIRLINE
         };
 
         button::Style {
-            background: Some(colors::BG_ELEVATED.into()),
-            text_color: colors::TEXT_PLATINUM,
+            background: Some(colors::BG_SURFACE.into()),
+            text_color: colors::TEXT_PRIMARY,
             border: Border {
                 color: border_color,
-                width: if selected { 2.5 } else { 1.0 },
+                width: if selected { 2.0 } else { 1.0 },
                 radius: 10.0.into(),
             },
             ..Default::default()
@@ -244,47 +241,47 @@ pub fn wallpaper_tile_button(selected: bool) -> impl Fn(&Theme, button::Status) 
     }
 }
 
-pub fn obsidian_input(_theme: &Theme, status: text_input::Status) -> text_input::Style {
+pub fn minimal_input(_theme: &Theme, status: text_input::Status) -> text_input::Style {
     let border_color = match status {
-        text_input::Status::Focused => colors::ACCENT_YELLOW,
-        text_input::Status::Hovered => colors::HEADER_LAVENDER,
-        _ => colors::BORDER_SUBTLE,
+        text_input::Status::Focused => colors::ACCENT_DARK,
+        text_input::Status::Hovered => colors::BORDER_SUBTLE,
+        _ => colors::HAIRLINE,
     };
 
     text_input::Style {
-        background: colors::BG_DEEP_VIOLET.into(),
+        background: colors::BG_PILL.into(),
         border: Border {
             color: border_color,
             width: 1.0,
             radius: 8.0.into(),
         },
-        icon: colors::MUTED_VIOLET_GRAY,
-        placeholder: colors::MUTED_VIOLET_GRAY,
-        value: colors::TEXT_PLATINUM,
-        selection: Color::from_rgba(0.961, 0.878, 0.259, 0.30),
+        icon: colors::TEXT_MUTED,
+        placeholder: colors::TEXT_MUTED,
+        value: colors::TEXT_PRIMARY,
+        selection: Color::from_rgba(0.094, 0.094, 0.106, 0.15),
     }
 }
 
-pub fn obsidian_slider(_theme: &Theme, _status: slider::Status) -> slider::Style {
+pub fn minimal_slider(_theme: &Theme, _status: slider::Status) -> slider::Style {
     slider::Style {
         rail: slider::Rail {
-            backgrounds: (colors::ACCENT_YELLOW.into(), colors::SURFACE_DARK_VIOLET.into()),
-            width: 6.0,
+            backgrounds: (colors::TOGGLE_ON.into(), colors::TOGGLE_OFF.into()),
+            width: 4.0,
             border: Border {
-                radius: 3.0.into(),
+                radius: 2.0.into(),
                 ..Default::default()
             },
         },
         handle: slider::Handle {
-            shape: slider::HandleShape::Circle { radius: 8.0 },
-            background: colors::ACCENT_YELLOW.into(),
-            border_width: 2.0,
-            border_color: colors::BG_DEEP_VIOLET,
+            shape: slider::HandleShape::Circle { radius: 7.0 },
+            background: colors::BG_WHITE.into(),
+            border_width: 1.5,
+            border_color: colors::BORDER_SUBTLE,
         },
     }
 }
 
-pub fn obsidian_toggler(_theme: &Theme, status: toggler::Status) -> toggler::Style {
+pub fn minimal_toggler(_theme: &Theme, status: toggler::Status) -> toggler::Style {
     let is_toggled = matches!(
         status,
         toggler::Status::Active { is_toggled: true }
@@ -293,40 +290,32 @@ pub fn obsidian_toggler(_theme: &Theme, status: toggler::Status) -> toggler::Sty
 
     toggler::Style {
         background: if is_toggled {
-            colors::ACCENT_YELLOW
+            colors::TOGGLE_ON
         } else {
-            colors::SURFACE_DARK_VIOLET
+            colors::TOGGLE_OFF
         },
-        background_border_width: 1.0,
-        background_border_color: if is_toggled {
-            colors::ACCENT_YELLOW
-        } else {
-            colors::BORDER_SUBTLE
-        },
-        foreground: if is_toggled {
-            colors::BG_DEEP_VIOLET
-        } else {
-            colors::TEXT_PLATINUM
-        },
+        background_border_width: 0.0,
+        background_border_color: Color::TRANSPARENT,
+        foreground: colors::BG_WHITE,
         foreground_border_width: 0.0,
         foreground_border_color: Color::TRANSPARENT,
     }
 }
 
-pub fn obsidian_pick_list(_theme: &Theme, status: pick_list::Status) -> pick_list::Style {
-    let border_color = match status {
-        pick_list::Status::Opened | pick_list::Status::Hovered => colors::ACCENT_YELLOW,
-        _ => colors::BORDER_SUBTLE,
+pub fn minimal_pick_list(_theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let bg = match status {
+        pick_list::Status::Opened | pick_list::Status::Hovered => colors::BG_PILL_HOVER,
+        _ => colors::BG_PILL,
     };
 
     pick_list::Style {
-        text_color: colors::TEXT_PLATINUM,
-        placeholder_color: colors::MUTED_VIOLET_GRAY,
-        handle_color: colors::HEADER_LAVENDER,
-        background: colors::BG_DEEP_VIOLET.into(),
+        text_color: colors::TEXT_PRIMARY,
+        placeholder_color: colors::TEXT_MUTED,
+        handle_color: colors::TEXT_SECONDARY,
+        background: bg.into(),
         border: Border {
-            color: border_color,
-            width: 1.0,
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: 8.0.into(),
         },
     }

@@ -1,5 +1,5 @@
 use crate::models::{InstalledVersions, SystemInfo};
-use crate::system::run_cmd;
+use crate::system::{run_cmd, run_first_available};
 
 const INSTALLED_VERSIONS_PATH: &str = "/var/lib/ducklingos/installed-versions.json";
 
@@ -87,5 +87,13 @@ pub async fn load_system_info() -> Result<SystemInfo, String> {
 }
 
 pub async fn run_system_update() -> Result<String, String> {
-    run_cmd("ducklingos", &["update"]).await
+    let shell_cmd = "trap 'exit 0' INT TERM; ducklingos update";
+    run_first_available(&[
+        ("konsole", &["--nofork", "-e", "sh", "-c", shell_cmd]),
+        ("kitty", &["sh", "-c", shell_cmd]),
+        ("alacritty", &["-e", "sh", "-c", shell_cmd]),
+        ("foot", &["sh", "-c", shell_cmd]),
+        ("xterm", &["-e", "sh", "-c", shell_cmd]),
+    ])
+    .await
 }

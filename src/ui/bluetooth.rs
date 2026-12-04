@@ -1,124 +1,106 @@
 use crate::app::{Message, SettingsApp};
 use crate::theme::{self, colors};
-use crate::ui::{card, section_header};
-use iced::widget::{button, column, container, horizontal_space, row, text, toggler};
+use crate::ui::{hairline, section_header, section_label, setting_row, setting_rows};
+use iced::widget::{button, column, horizontal_space, row, text, toggler};
 use iced::{Alignment, Element};
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let header = row![
-        section_header(
-            "Bluetooth",
-            "Adapter steuern, nach Geräten suchen und Verbindungen verwalten (bluetoothctl)"
-        ),
-        horizontal_space(),
-        button(text(if app.busy { "Scanne..." } else { "Geräte scannen" }))
-            .padding([8, 14])
+    let actions = row![
+        button(text(if app.busy { "Scanne..." } else { "Scannen" }).size(12))
+            .padding([7, 14])
             .on_press_maybe((!app.busy && app.bluetooth.powered).then_some(Message::ScanBluetooth))
             .style(theme::secondary_button),
-        button(text("Aktualisieren"))
-            .padding([8, 14])
+        button(text("Aktualisieren").size(12))
+            .padding([7, 14])
             .on_press_maybe((!app.busy).then_some(Message::RefreshBluetooth))
-            .style(theme::primary_button),
+            .style(theme::secondary_button),
     ]
-    .spacing(10)
-    .align_y(Alignment::Center);
+    .spacing(8);
 
-    let power_card = card(
-        row![
-            column![
-                text("Bluetooth-Adapter").size(16).color(colors::TEXT_PLATINUM),
-                text(if app.bluetooth.scanning {
-                    "Aktiv (Scan läuft...)"
-                } else if app.bluetooth.powered {
-                    "Aktiviert und bereit"
-                } else {
-                    "Deaktiviert"
-                })
-                .size(13)
-                .color(colors::MUTED_VIOLET_GRAY),
-            ]
-            .spacing(4),
-            horizontal_space(),
-            toggler(app.bluetooth.powered)
-                .on_toggle(Message::ToggleBluetoothPower)
-                .style(theme::obsidian_toggler),
-        ]
-        .align_y(Alignment::Center),
-    );
+    let header = section_header("Bluetooth", Some(actions.into()));
 
-    let mut list = column![].spacing(8);
-    if app.bluetooth.devices.is_empty() {
-        list = list.push(
-            text("Keine Bluetooth-Geräte gefunden.")
-                .size(13)
-                .color(colors::MUTED_VIOLET_GRAY),
-        );
+    let power_subtitle = if app.bluetooth.scanning {
+        "Suche nach Geräten..."
+    } else if app.bluetooth.powered {
+        "Aktiviert und sichtbar"
     } else {
-        for dev in &app.bluetooth.devices {
-            let status_text = if dev.connected {
-                "Verbunden"
-            } else if dev.paired {
-                "Gekoppelt"
-            } else {
-                "Verfügbar"
-            };
+        "Deaktiviert"
+    };
 
-            let primary_btn = if dev.connected {
-                button(text("Trennen"))
-                    .padding([6, 12])
-                    .on_press(Message::DisconnectBluetooth(dev.mac.clone()))
-                    .style(theme::secondary_button)
-            } else {
-                button(text(if dev.paired { "Verbinden" } else { "Koppeln" }))
-                    .padding([6, 12])
-                    .on_press(Message::PairConnectBluetooth(dev.mac.clone()))
-                    .style(theme::primary_button)
-            };
+    let power_row = setting_rows(vec![setting_row(
+        "Bluetooth",
+        Some(power_subtitle),
+        toggler(app.bluetooth.powered)
+            .on_toggle(Message::ToggleBluetoothPower)
+            .style(theme::minimal_toggler),
+    )]);
 
-            let mut actions = row![primary_btn].spacing(8);
-            if dev.paired {
-                actions = actions.push(
-                    button(text("Entfernen"))
-                        .padding([6, 12])
-                        .on_press(Message::RemoveBluetooth(dev.mac.clone()))
-                        .style(theme::danger_button),
-                );
-            }
+    let mut device_rows = Vec::new();
+    for dev in &app.bluetooth.devices {
+        let status_text = if dev.connected {
+            "Verbunden"
+        } else if dev.paired {
+            "Gekoppelt"
+        } else {
+            "Verfügbar"
+        };
 
-            list = list.push(
-                container(
-                    row![
-                        column![
-                            text(&dev.name).size(14).color(if dev.connected {
-                                colors::ACCENT_YELLOW
-                            } else {
-                                colors::TEXT_PLATINUM
-                            }),
-                            text(format!("{} · {}", dev.mac, status_text))
-                                .size(12)
-                                .color(colors::MUTED_VIOLET_GRAY),
-                        ]
-                        .spacing(2),
-                        horizontal_space(),
-                        actions,
-                    ]
-                    .align_y(Alignment::Center),
-                )
-                .padding(12)
-                .style(theme::elevated_container),
+        let primary_btn = if dev.connected {
+            button(text("Trennen").size(12))
+                .padding([6, 12])
+                .on_press(Message::DisconnectBluetooth(dev.mac.clone()))
+                .style(theme::secondary_button)
+        } else {
+            button(text(if dev.paired { "Verbinden" } else { "Koppeln" }).size(12))
+                .padding([6, 12])
+                .on_press(Message::PairConnectBluetooth(dev.mac.clone()))
+                .style(theme::secondary_button)
+        };
+
+        let mut btns = row![primary_btn].spacing(8);
+        if dev.paired {
+            btns = btns.push(
+                button(text("Entfernen").size(12))
+                    .padding([6, 10])
+                    .on_press(Message::RemoveBluetooth(dev.mac.clone()))
+                    .style(theme::ghost_button),
             );
         }
+
+        device_rows.push(
+            row![
+                column![
+                    text(&dev.name).size(14).color(colors::TEXT_PRIMARY),
+                    text(format!("{} · {}", dev.mac, status_text))
+                        .size(12)
+                        .color(colors::TEXT_MUTED),
+                ]
+                .spacing(2),
+                horizontal_space(),
+                btns,
+            ]
+            .padding([12, 0])
+            .align_y(Alignment::Center)
+            .into(),
+        );
     }
 
-    let devices_card = card(
-        column![
-            text("Geräte").size(16).color(colors::HEADER_LAVENDER),
-            list
-        ]
-        .spacing(12),
-    );
+    let devices_section: Element<'_, Message> = if device_rows.is_empty() {
+        text("Keine Bluetooth-Geräte gefunden.")
+            .size(13)
+            .color(colors::TEXT_MUTED)
+            .into()
+    } else {
+        setting_rows(device_rows)
+    };
 
-    column![header, power_card, devices_card]
-        .spacing(18)
-        .into()
+    column![
+        header,
+        power_row,
+        hairline(),
+        section_label("Geräte"),
+        devices_section
+    ]
+    .spacing(12)
+    .into()
 }
