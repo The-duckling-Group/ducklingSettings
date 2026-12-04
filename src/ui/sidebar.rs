@@ -1,6 +1,7 @@
 use crate::app::{Message, SettingsApp};
 use crate::models::Section;
 use crate::theme::{self, colors};
+use crate::ui::icons;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -9,7 +10,7 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
 
     for section in Section::ALL {
         let selected = app.active_section == section;
-        let glyph_color = if selected {
+        let icon_color = if selected {
             colors::TEXT_PRIMARY
         } else {
             colors::TEXT_MUTED
@@ -17,7 +18,7 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
 
         let btn = button(
             row![
-                text(section.badge()).size(14).color(glyph_color),
+                icons::section_icon(section, icon_color),
                 text(section.label()).size(13),
             ]
             .spacing(10)

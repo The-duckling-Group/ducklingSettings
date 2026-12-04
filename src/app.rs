@@ -1,14 +1,17 @@
 use crate::models::{
-    AudioState, BluetoothState, ColorSchemeMode, DisplayOutput, FeedbackCategory, InputSettings,
-    NetworkStatus, Section, SystemInfo, UserAccountInfo, WallpaperEntry,
+    AiBackendKind, AiConfig, AiDownloadProgress, AiHardwareInfo, AiModelInfo, AiOverview,
+    AiRuntimeInfo, AiServiceStatus, AudioState, BluetoothState, ColorSchemeMode, DisplayOutput,
+    FeedbackCategory, InputSettings, NetworkStatus, Section, SystemInfo, UserAccountInfo,
+    WallpaperEntry,
 };
 use crate::system::{
-    bluetooth, display_audio, feedback, input, network, system_update, users, wallpapers,
+    ai, bluetooth, display_audio, feedback, input, network, system_update, users, wallpapers,
 };
 use crate::theme;
 use crate::ui;
-use iced::{Element, Task, Theme};
+use iced::{Element, Subscription, Task, Theme};
 use std::path::PathBuf;
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub enum Banner {
@@ -49,7 +52,16 @@ pub struct SettingsApp {
     pub password_input: String,
     pub password_confirm: String,
 
-    // 7. System & Updates
+    // 7. AI
+    pub ai_status: AiServiceStatus,
+    pub ai_hardware: Option<AiHardwareInfo>,
+    pub ai_model: Option<AiModelInfo>,
+    pub ai_progress: Option<AiDownloadProgress>,
+    pub ai_runtime: Option<AiRuntimeInfo>,
+    pub ai_config: AiConfig,
+    pub ai_confirm_remove: bool,
+
+    // 8. System & Updates
     pub system_info: SystemInfo,
     pub updating: bool,
 
@@ -140,6 +152,30 @@ pub enum Message {
     ToggleAutologin(bool),
     UserActionDone(Result<String, String>),
 
+    // AI
+    RefreshAi,
+    AiOverviewLoaded(Box<AiOverview>),
+    AiPollProgress,
+    AiProgressPolled(Result<(AiModelInfo, Option<AiDownloadProgress>), String>),
+    AiStartService,
+    AiStopService,
+    AiRestartService,
+    AiInstallModel,
+    AiCancelInstall,
+    AiPromptRemoveModel,
+    AiCancelRemovePrompt,
+    AiConfirmRemoveModel,
+    AiLoadModel,
+    AiUnloadModel,
+    AiConfigBackendChanged(AiBackendKind),
+    AiConfigIdleUnloadChanged(String),
+    AiConfigReserveRamChanged(String),
+    AiConfigThreadsChanged(String),
+    AiConfigGpuLayersChanged(String),
+    AiConfigCtxSizeChanged(String),
+    AiSaveAndReloadConfig,
+    AiActionDone(Result<String, String>),
+
     // System & Updates
     RefreshSystemInfo,
     SystemInfoLoaded(Result<SystemInfo, String>),
@@ -195,6 +231,14 @@ impl SettingsApp {
             password_input: String::new(),
             password_confirm: String::new(),
 
+            ai_status: AiServiceStatus::default(),
+            ai_hardware: None,
+            ai_model: None,
+            ai_progress: None,
+            ai_runtime: None,
+            ai_config: AiConfig::default(),
+            ai_confirm_remove: false,
+
             system_info: SystemInfo::default(),
             updating: false,
 
@@ -215,6 +259,20 @@ impl SettingsApp {
 
     pub fn theme(&self) -> Theme {
         theme::minimalist_theme()
+    }
+
+    pub fn subscription(&self) -> Subscription<Message> {
+        let is_downloading = self
+            .ai_model
+            .as_ref()
+            .map(|m| matches!(m.status.as_str(), "downloading" | "verifying"))
+            .unwrap_or(false);
+
+        if is_downloading {
+            iced::time::every(Duration::from_millis(800)).map(|_| Message::AiPollProgress)
+        } else {
+            Subscription::none()
+        }
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -598,7 +656,124 @@ impl SettingsApp {
                 Task::perform(users::load_user_info(), Message::UserLoaded)
             }
 
-            // 7. System & Updates
+            // 7. AI
+            Message::RefreshAi => {
+                self.busy = true;
+                Task::perform(
+                    async { Box::new(ai::load_overview().await) },
+                    Message::AiOverviewLoaded,
+                )
+            }
+            Message::AiOverviewLoaded(overview) => {
+                self.busy = false;
+                self.ai_status = overview.status;
+                self.ai_hardware = overview.hardware;
+                self.ai_model = overview.model;
+                self.ai_progress = overview.progress;
+                self.ai_runtime = overview.runtime;
+                self.ai_config = overview.config;
+                self.ai_confirm_remove = false;
+                Task::none()
+            }
+            Message::AiPollProgress => {
+                Task::perform(ai::poll_progress(self.ai_config.clone()), Message::AiProgressPolled)
+            }
+            Message::AiProgressPolled(res) => {
+                if let Ok((model, progress)) = res {
+                    let finished = !matches!(model.status.as_str(), "downloading" | "verifying");
+                    self.ai_model = Some(model);
+                    self.ai_progress = progress;
+                    if finished {
+                        return Task::perform(
+                            async { Box::new(ai::load_overview().await) },
+                            Message::AiOverviewLoaded,
+                        );
+                    }
+                }
+                Task::none()
+            }
+            Message::AiStartService => {
+                self.busy = true;
+                Task::perform(ai::control_service("start"), Message::AiActionDone)
+            }
+            Message::AiStopService => {
+                self.busy = true;
+                Task::perform(ai::control_service("stop"), Message::AiActionDone)
+            }
+            Message::AiRestartService => {
+                self.busy = true;
+                Task::perform(ai::control_service("restart"), Message::AiActionDone)
+            }
+            Message::AiInstallModel => {
+                self.busy = true;
+                Task::perform(ai::install_model(self.ai_config.clone()), Message::AiActionDone)
+            }
+            Message::AiCancelInstall => {
+                self.busy = true;
+                Task::perform(ai::cancel_install(self.ai_config.clone()), Message::AiActionDone)
+            }
+            Message::AiPromptRemoveModel => {
+                self.ai_confirm_remove = true;
+                Task::none()
+            }
+            Message::AiCancelRemovePrompt => {
+                self.ai_confirm_remove = false;
+                Task::none()
+            }
+            Message::AiConfirmRemoveModel => {
+                self.ai_confirm_remove = false;
+                self.busy = true;
+                Task::perform(ai::remove_model(self.ai_config.clone()), Message::AiActionDone)
+            }
+            Message::AiLoadModel => {
+                self.busy = true;
+                Task::perform(ai::load_model(self.ai_config.clone()), Message::AiActionDone)
+            }
+            Message::AiUnloadModel => {
+                self.busy = true;
+                Task::perform(ai::unload_model(self.ai_config.clone()), Message::AiActionDone)
+            }
+            Message::AiConfigBackendChanged(kind) => {
+                self.ai_config.backend_kind = kind;
+                Task::none()
+            }
+            Message::AiConfigIdleUnloadChanged(v) => {
+                self.ai_config.idle_unload_secs = v;
+                Task::none()
+            }
+            Message::AiConfigReserveRamChanged(v) => {
+                self.ai_config.reserve_system_ram_mb = v;
+                Task::none()
+            }
+            Message::AiConfigThreadsChanged(v) => {
+                self.ai_config.llama_cpp_threads = v;
+                Task::none()
+            }
+            Message::AiConfigGpuLayersChanged(v) => {
+                self.ai_config.llama_cpp_gpu_layers = v;
+                Task::none()
+            }
+            Message::AiConfigCtxSizeChanged(v) => {
+                self.ai_config.llama_cpp_ctx_size = v;
+                Task::none()
+            }
+            Message::AiSaveAndReloadConfig => {
+                self.busy = true;
+                Task::perform(
+                    ai::save_and_reload_config(self.ai_config.clone()),
+                    Message::AiActionDone,
+                )
+            }
+            Message::AiActionDone(res) => {
+                self.busy = false;
+                self.set_banner_from_result(res);
+                Task::perform(
+                    async { Box::new(ai::load_overview().await) },
+                    Message::AiOverviewLoaded,
+                )
+            }
+
+            // 8. System & Updates
             Message::RefreshSystemInfo => {
                 Task::perform(system_update::load_system_info(), Message::SystemInfoLoaded)
             }
@@ -711,6 +886,10 @@ impl SettingsApp {
             ]),
             Section::Input => Task::perform(input::load_input_settings(), Message::InputLoaded),
             Section::Users => Task::perform(users::load_user_info(), Message::UserLoaded),
+            Section::Ai => Task::perform(
+                async { Box::new(ai::load_overview().await) },
+                Message::AiOverviewLoaded,
+            ),
             Section::SystemUpdate => {
                 Task::perform(system_update::load_system_info(), Message::SystemInfoLoaded)
             }

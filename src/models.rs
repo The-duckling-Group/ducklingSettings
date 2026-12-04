@@ -11,18 +11,20 @@ pub enum Section {
     DisplayAudio,
     Input,
     Users,
+    Ai,
     SystemUpdate,
     Feedback,
 }
 
 impl Section {
-    pub const ALL: [Section; 8] = [
+    pub const ALL: [Section; 9] = [
         Section::Wallpapers,
         Section::Network,
         Section::Bluetooth,
         Section::DisplayAudio,
         Section::Input,
         Section::Users,
+        Section::Ai,
         Section::SystemUpdate,
         Section::Feedback,
     ];
@@ -35,21 +37,9 @@ impl Section {
             Section::DisplayAudio => "Display & Audio",
             Section::Input => "Tastatur & Eingabe",
             Section::Users => "Benutzer & Konto",
+            Section::Ai => "AI",
             Section::SystemUpdate => "System & Updates",
             Section::Feedback => "Feedback",
-        }
-    }
-
-    pub fn badge(self) -> &'static str {
-        match self {
-            Section::Wallpapers => "◐",
-            Section::Network => "◎",
-            Section::Bluetooth => "ᛒ",
-            Section::DisplayAudio => "◫",
-            Section::Input => "⌨",
-            Section::Users => "◉",
-            Section::SystemUpdate => "↻",
-            Section::Feedback => "✉",
         }
     }
 }
@@ -240,4 +230,124 @@ impl fmt::Display for FeedbackCategory {
             FeedbackCategory::ThemeWallpaper => write!(f, "Theme & Wallpaper"),
         }
     }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiServiceStatus {
+    pub running: bool,
+    pub systemd_active: String,
+    pub uptime_secs: Option<u64>,
+    pub backend: Option<String>,
+    pub ipc_transport: Option<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiHardwareInfo {
+    pub cpu: String,
+    pub cores: u32,
+    pub total_ram_mb: u64,
+    pub available_ram_mb: u64,
+    pub recommended_threads: u32,
+    pub assessment: String,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiModelInfo {
+    pub name: String,
+    pub status: String,
+    pub installed_version: Option<String>,
+    pub available_version: Option<String>,
+    pub integrity_ok: Option<bool>,
+    pub integrity_issue: Option<String>,
+    pub expected_bytes: Option<u64>,
+    pub downloaded_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiDownloadProgress {
+    pub status: String,
+    pub percent: f32,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub speed_mb_s: f32,
+    pub eta_secs: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiRuntimeInfo {
+    pub state: String,
+    pub loaded_model: Option<String>,
+    pub active_requests: u64,
+    pub total_requests: u64,
+    pub seconds_until_idle_unload: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiBackendKind {
+    LlamaCpp,
+    Ollama,
+}
+
+impl AiBackendKind {
+    pub const ALL: [AiBackendKind; 2] = [AiBackendKind::LlamaCpp, AiBackendKind::Ollama];
+
+    pub fn as_config_str(self) -> &'static str {
+        match self {
+            AiBackendKind::LlamaCpp => "llama.cpp",
+            AiBackendKind::Ollama => "ollama",
+        }
+    }
+
+    pub fn from_config_str(s: &str) -> Self {
+        if s.eq_ignore_ascii_case("ollama") {
+            AiBackendKind::Ollama
+        } else {
+            AiBackendKind::LlamaCpp
+        }
+    }
+}
+
+impl fmt::Display for AiBackendKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.as_config_str())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AiConfig {
+    pub idle_unload_secs: String,
+    pub reserve_system_ram_mb: String,
+    pub backend_kind: AiBackendKind,
+    pub llama_cpp_threads: String,
+    pub llama_cpp_gpu_layers: String,
+    pub llama_cpp_ctx_size: String,
+    pub auth_token_path: String,
+    pub http_fallback_url: Option<String>,
+}
+
+impl Default for AiConfig {
+    fn default() -> Self {
+        Self {
+            idle_unload_secs: "300".to_string(),
+            reserve_system_ram_mb: "2048".to_string(),
+            backend_kind: AiBackendKind::LlamaCpp,
+            llama_cpp_threads: "4".to_string(),
+            llama_cpp_gpu_layers: "0".to_string(),
+            llama_cpp_ctx_size: "4096".to_string(),
+            auth_token_path: "/run/ducklingai/auth.token".to_string(),
+            http_fallback_url: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiOverview {
+    pub status: AiServiceStatus,
+    pub hardware: Option<AiHardwareInfo>,
+    pub model: Option<AiModelInfo>,
+    pub progress: Option<AiDownloadProgress>,
+    pub runtime: Option<AiRuntimeInfo>,
+    pub config: AiConfig,
 }

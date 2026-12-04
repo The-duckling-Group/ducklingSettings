@@ -1,7 +1,8 @@
 use crate::app::{Message, SettingsApp};
+use crate::models::Section;
 use crate::theme::{self, colors};
 use crate::ui::{
-    hairline, key_value_row, section_header, section_label, setting_row, setting_rows,
+    hairline, icons, key_value_row, section_header, section_label, setting_row, setting_rows,
 };
 use iced::widget::{
     button, column, container, image, row, text, text_input, toggler,
@@ -23,7 +24,7 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
             .content_fit(ContentFit::Cover)
             .into()
     } else {
-        container(text("◉").size(20).color(colors::TEXT_SECONDARY))
+        container(icons::section_icon(Section::Users, colors::TEXT_SECONDARY))
             .width(Length::Fixed(48.0))
             .height(Length::Fixed(48.0))
             .center_x(Length::Fixed(48.0))

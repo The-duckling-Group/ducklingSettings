@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod bluetooth;
 pub mod display_audio;
 pub mod feedback;

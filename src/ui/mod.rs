@@ -1,6 +1,8 @@
+pub mod ai;
 pub mod bluetooth;
 pub mod display_audio;
 pub mod feedback;
+pub mod icons;
 pub mod input;
 pub mod network;
 pub mod sidebar;
@@ -22,6 +24,7 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
         Section::DisplayAudio => display_audio::view(app),
         Section::Input => input::view(app),
         Section::Users => users::view(app),
+        Section::Ai => ai::view(app),
         Section::SystemUpdate => system_update::view(app),
         Section::Feedback => feedback::view(app),
     };
@@ -101,6 +104,24 @@ pub fn setting_row<'a>(
     } else {
         text(label).size(14).color(colors::TEXT_PRIMARY).into()
     };
+
+    row![left, horizontal_space(), control.into()]
+        .padding([14, 0])
+        .align_y(Alignment::Center)
+        .width(Length::Fill)
+        .into()
+}
+
+pub fn setting_row_owned<'a>(
+    label: &'a str,
+    subtitle: String,
+    control: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let left = column![
+        text(label).size(14).color(colors::TEXT_PRIMARY),
+        text(subtitle).size(12).color(colors::TEXT_MUTED),
+    ]
+    .spacing(2);
 
     row![left, horizontal_space(), control.into()]
         .padding([14, 0])
