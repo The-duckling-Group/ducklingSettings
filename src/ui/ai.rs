@@ -1,9 +1,9 @@
 use crate::app::{Message, SettingsApp};
-use crate::models::AiBackendKind;
+use crate::models::{AiBackendKind, AiSubSection};
 use crate::theme::{self, colors};
 use crate::ui::{
-    hairline, key_value_row, section_header, section_label, setting_row, setting_row_owned,
-    setting_rows,
+    duckling_ai, hairline, key_value_row, section_header, section_label, setting_row,
+    setting_row_owned, setting_rows,
 };
 use iced::widget::{
     button, column, horizontal_space, pick_list, progress_bar, row, text, text_input,
@@ -11,37 +11,73 @@ use iced::widget::{
 use iced::{Alignment, Element, Length};
 
 pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let mut actions = row![].spacing(8);
-    if app.ai_status.running {
-        actions = actions
-            .push(
-                button(text("Neu starten").size(12))
-                    .padding([7, 12])
-                    .on_press_maybe((!app.busy).then_some(Message::AiRestartService))
-                    .style(theme::secondary_button),
-            )
-            .push(
-                button(text("Stoppen").size(12))
-                    .padding([7, 12])
-                    .on_press_maybe((!app.busy).then_some(Message::AiStopService))
-                    .style(theme::danger_button),
-            );
-    } else {
-        actions = actions.push(
-            button(text("Service starten").size(12))
+    let header_actions: Element<'_, Message> = match app.ai_sub_section {
+        AiSubSection::General => {
+            let mut actions = row![].spacing(8);
+            if app.ai_status.running {
+                actions = actions
+                    .push(
+                        button(text("Neu starten").size(12))
+                            .padding([7, 12])
+                            .on_press_maybe((!app.busy).then_some(Message::AiRestartService))
+                            .style(theme::secondary_button),
+                    )
+                    .push(
+                        button(text("Stoppen").size(12))
+                            .padding([7, 12])
+                            .on_press_maybe((!app.busy).then_some(Message::AiStopService))
+                            .style(theme::danger_button),
+                    );
+            } else {
+                actions = actions.push(
+                    button(text("Service starten").size(12))
+                        .padding([7, 14])
+                        .on_press_maybe((!app.busy).then_some(Message::AiStartService))
+                        .style(theme::primary_button),
+                );
+            }
+            actions
+                .push(
+                    button(text("Aktualisieren").size(12))
+                        .padding([7, 12])
+                        .on_press_maybe((!app.busy).then_some(Message::RefreshAi))
+                        .style(theme::secondary_button),
+                )
+                .into()
+        }
+        AiSubSection::DucklingAiBar => duckling_ai::header_actions(app),
+    };
+
+    let header = section_header("AI", Some(header_actions));
+
+    let mut sub_tabs = row![].spacing(6);
+    for sub in AiSubSection::ALL {
+        let active = app.ai_sub_section == sub;
+        sub_tabs = sub_tabs.push(
+            button(text(sub.label()).size(13))
                 .padding([7, 14])
-                .on_press_maybe((!app.busy).then_some(Message::AiStartService))
-                .style(theme::primary_button),
+                .on_press(Message::AiSubSectionSelected(sub))
+                .style(if active {
+                    theme::primary_button
+                } else {
+                    theme::secondary_button
+                }),
         );
     }
-    actions = actions.push(
-        button(text("Aktualisieren").size(12))
-            .padding([7, 12])
-            .on_press_maybe((!app.busy).then_some(Message::RefreshAi))
-            .style(theme::secondary_button),
-    );
 
-    let header = section_header("AI", Some(actions.into()));
+    match app.ai_sub_section {
+        AiSubSection::General => view_general(app, header, sub_tabs.into()),
+        AiSubSection::DucklingAiBar => column![header, sub_tabs, duckling_ai::view_body(app)]
+            .spacing(16)
+            .into(),
+    }
+}
+
+fn view_general<'a>(
+    app: &'a SettingsApp,
+    header: Element<'a, Message>,
+    sub_tabs: Element<'a, Message>,
+) -> Element<'a, Message> {
 
     // 1. Service status
     let status_text = if app.ai_status.running {
@@ -91,7 +127,7 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
         ),
     ]);
 
-    let mut content = column![header, service_rows].spacing(12);
+    let mut content = column![header, sub_tabs, service_rows].spacing(12);
 
     // 2. Hardware & RAM
     if let Some(hw) = &app.ai_hardware {

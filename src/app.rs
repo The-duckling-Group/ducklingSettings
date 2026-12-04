@@ -1,8 +1,8 @@
 use crate::models::{
     AiBackendKind, AiConfig, AiDownloadProgress, AiHardwareInfo, AiModelInfo, AiOverview,
-    AiRuntimeInfo, AiServiceStatus, AudioState, BluetoothState, ColorSchemeMode, DisplayOutput,
-    DucklingAiBarState, DucklingBarModelState, FeedbackCategory, InputSettings, NetworkStatus,
-    Section, SystemInfo, UserAccountInfo, WallpaperEntry,
+    AiRuntimeInfo, AiServiceStatus, AiSubSection, AudioState, BluetoothState, ColorSchemeMode,
+    DisplayOutput, DucklingAiBarState, DucklingBarModelState, FeedbackCategory, InputSettings,
+    NetworkStatus, Section, SystemInfo, UserAccountInfo, WallpaperEntry,
 };
 use crate::system::{
     ai, bluetooth, display_audio, duckling_ai, feedback, input, network, system_update, users,
@@ -54,6 +54,7 @@ pub struct SettingsApp {
     pub password_confirm: String,
 
     // 7. AI
+    pub ai_sub_section: AiSubSection,
     pub ai_status: AiServiceStatus,
     pub ai_hardware: Option<AiHardwareInfo>,
     pub ai_model: Option<AiModelInfo>,
@@ -157,6 +158,7 @@ pub enum Message {
     UserActionDone(Result<String, String>),
 
     // AI
+    AiSubSectionSelected(AiSubSection),
     RefreshAi,
     AiOverviewLoaded(Box<AiOverview>),
     AiPollProgress,
@@ -249,6 +251,7 @@ impl SettingsApp {
             password_input: String::new(),
             password_confirm: String::new(),
 
+            ai_sub_section: AiSubSection::General,
             ai_status: AiServiceStatus::default(),
             ai_hardware: None,
             ai_model: None,
@@ -684,6 +687,14 @@ impl SettingsApp {
             }
 
             // 7. AI
+            Message::AiSubSectionSelected(sub) => {
+                self.ai_sub_section = sub;
+                if sub == AiSubSection::DucklingAiBar {
+                    Task::perform(duckling_ai::load_state(), Message::DucklingBarStateLoaded)
+                } else {
+                    Task::none()
+                }
+            }
             Message::RefreshAi => {
                 self.busy = true;
                 Task::perform(
@@ -988,13 +999,13 @@ impl SettingsApp {
             ]),
             Section::Input => Task::perform(input::load_input_settings(), Message::InputLoaded),
             Section::Users => Task::perform(users::load_user_info(), Message::UserLoaded),
-            Section::Ai => Task::perform(
-                async { Box::new(ai::load_overview().await) },
-                Message::AiOverviewLoaded,
-            ),
-            Section::DucklingAiBar => {
-                Task::perform(duckling_ai::load_state(), Message::DucklingBarStateLoaded)
-            }
+            Section::Ai => Task::batch([
+                Task::perform(
+                    async { Box::new(ai::load_overview().await) },
+                    Message::AiOverviewLoaded,
+                ),
+                Task::perform(duckling_ai::load_state(), Message::DucklingBarStateLoaded),
+            ]),
             Section::SystemUpdate => {
                 Task::perform(system_update::load_system_info(), Message::SystemInfoLoaded)
             }

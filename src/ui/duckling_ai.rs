@@ -2,16 +2,14 @@ use crate::app::{Message, SettingsApp};
 use crate::models::{DucklingBarModelState, DucklingBarServiceHealth};
 use crate::theme::{self, colors};
 use crate::ui::{
-    group_box, hairline, key_value_row, section_header, section_label, setting_row,
-    setting_row_owned, setting_rows,
+    group_box, hairline, key_value_row, section_label, setting_row, setting_row_owned,
+    setting_rows,
 };
 use iced::widget::{button, column, container, horizontal_space, progress_bar, row, text, toggler};
 use iced::{Alignment, Element, Length};
 
-pub fn view(app: &SettingsApp) -> Element<'_, Message> {
-    let state = &app.duckling_ai_bar;
-
-    let mut header_actions = row![
+pub fn header_actions(app: &SettingsApp) -> Element<'_, Message> {
+    row![
         button(text("ducklingAI Bar öffnen").size(12))
             .padding([7, 14])
             .on_press(Message::DucklingBarOpen)
@@ -21,10 +19,12 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
             .on_press_maybe((!app.busy).then_some(Message::RefreshDucklingBar))
             .style(theme::secondary_button),
     ]
-    .spacing(8);
+    .spacing(8)
+    .into()
+}
 
-    let _ = &mut header_actions;
-    let header = section_header("ducklingAI Bar", Some(header_actions.into()));
+pub fn view_body(app: &SettingsApp) -> Element<'_, Message> {
+    let state = &app.duckling_ai_bar;
 
     // Privacy banner
     let privacy_box = group_box(
@@ -177,7 +177,6 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
     ]);
 
     column![
-        header,
         privacy_box,
         section_label("ducklingAI Services"),
         service_rows,

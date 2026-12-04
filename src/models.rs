@@ -12,13 +12,12 @@ pub enum Section {
     Input,
     Users,
     Ai,
-    DucklingAiBar,
     SystemUpdate,
     Feedback,
 }
 
 impl Section {
-    pub const ALL: [Section; 10] = [
+    pub const ALL: [Section; 9] = [
         Section::Wallpapers,
         Section::Network,
         Section::Bluetooth,
@@ -26,7 +25,6 @@ impl Section {
         Section::Input,
         Section::Users,
         Section::Ai,
-        Section::DucklingAiBar,
         Section::SystemUpdate,
         Section::Feedback,
     ];
@@ -40,9 +38,26 @@ impl Section {
             Section::Input => "Tastatur & Eingabe",
             Section::Users => "Benutzer & Konto",
             Section::Ai => "AI",
-            Section::DucklingAiBar => "ducklingAI Bar",
             Section::SystemUpdate => "System & Updates",
             Section::Feedback => "Feedback",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AiSubSection {
+    #[default]
+    General,
+    DucklingAiBar,
+}
+
+impl AiSubSection {
+    pub const ALL: [AiSubSection; 2] = [AiSubSection::General, AiSubSection::DucklingAiBar];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AiSubSection::General => "General",
+            AiSubSection::DucklingAiBar => "ducklingAI Bar",
         }
     }
 }
