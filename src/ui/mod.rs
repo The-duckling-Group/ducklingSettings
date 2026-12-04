@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod bluetooth;
 pub mod display_audio;
+pub mod duckling_ai;
 pub mod feedback;
 pub mod icons;
 pub mod input;
@@ -25,6 +26,7 @@ pub fn view(app: &SettingsApp) -> Element<'_, Message> {
         Section::Input => input::view(app),
         Section::Users => users::view(app),
         Section::Ai => ai::view(app),
+        Section::DucklingAiBar => duckling_ai::view(app),
         Section::SystemUpdate => system_update::view(app),
         Section::Feedback => feedback::view(app),
     };

@@ -12,12 +12,13 @@ pub enum Section {
     Input,
     Users,
     Ai,
+    DucklingAiBar,
     SystemUpdate,
     Feedback,
 }
 
 impl Section {
-    pub const ALL: [Section; 9] = [
+    pub const ALL: [Section; 10] = [
         Section::Wallpapers,
         Section::Network,
         Section::Bluetooth,
@@ -25,6 +26,7 @@ impl Section {
         Section::Input,
         Section::Users,
         Section::Ai,
+        Section::DucklingAiBar,
         Section::SystemUpdate,
         Section::Feedback,
     ];
@@ -38,6 +40,7 @@ impl Section {
             Section::Input => "Tastatur & Eingabe",
             Section::Users => "Benutzer & Konto",
             Section::Ai => "AI",
+            Section::DucklingAiBar => "ducklingAI Bar",
             Section::SystemUpdate => "System & Updates",
             Section::Feedback => "Feedback",
         }
@@ -350,4 +353,34 @@ pub struct AiOverview {
     pub progress: Option<AiDownloadProgress>,
     pub runtime: Option<AiRuntimeInfo>,
     pub config: AiConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DucklingBarServiceHealth {
+    #[default]
+    Offline,
+    Active,
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DucklingBarModelState {
+    #[default]
+    NotInstalled,
+    Installing {
+        progress_percent: Option<u8>,
+        detail: String,
+    },
+    Ready,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DucklingAiBarState {
+    pub service_url: String,
+    pub health: DucklingBarServiceHealth,
+    pub systemd_user_active: String,
+    pub resource_hint: Option<String>,
+    pub model_state: DucklingBarModelState,
+    pub autostart_enabled: bool,
+    pub shortcut_status: String,
 }

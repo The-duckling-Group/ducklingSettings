@@ -1,11 +1,12 @@
 use crate::models::{
     AiBackendKind, AiConfig, AiDownloadProgress, AiHardwareInfo, AiModelInfo, AiOverview,
     AiRuntimeInfo, AiServiceStatus, AudioState, BluetoothState, ColorSchemeMode, DisplayOutput,
-    FeedbackCategory, InputSettings, NetworkStatus, Section, SystemInfo, UserAccountInfo,
-    WallpaperEntry,
+    DucklingAiBarState, DucklingBarModelState, FeedbackCategory, InputSettings, NetworkStatus,
+    Section, SystemInfo, UserAccountInfo, WallpaperEntry,
 };
 use crate::system::{
-    ai, bluetooth, display_audio, feedback, input, network, system_update, users, wallpapers,
+    ai, bluetooth, display_audio, duckling_ai, feedback, input, network, system_update, users,
+    wallpapers,
 };
 use crate::theme;
 use crate::ui;
@@ -61,7 +62,10 @@ pub struct SettingsApp {
     pub ai_config: AiConfig,
     pub ai_confirm_remove: bool,
 
-    // 8. System & Updates
+    // 8. ducklingAI Bar
+    pub duckling_ai_bar: DucklingAiBarState,
+
+    // 9. System & Updates
     pub system_info: SystemInfo,
     pub updating: bool,
 
@@ -176,6 +180,20 @@ pub enum Message {
     AiSaveAndReloadConfig,
     AiActionDone(Result<String, String>),
 
+    // ducklingAI Bar
+    RefreshDucklingBar,
+    DucklingBarStateLoaded(DucklingAiBarState),
+    DucklingBarStartService,
+    DucklingBarStopService,
+    DucklingBarRestartService,
+    DucklingBarInstallModel,
+    DucklingBarUnloadModel,
+    DucklingBarRemoveModel,
+    DucklingBarToggleAutostart(bool),
+    DucklingBarRepairShortcut,
+    DucklingBarOpen,
+    DucklingBarActionDone(Result<String, String>),
+
     // System & Updates
     RefreshSystemInfo,
     SystemInfoLoaded(Result<SystemInfo, String>),
@@ -239,6 +257,8 @@ impl SettingsApp {
             ai_config: AiConfig::default(),
             ai_confirm_remove: false,
 
+            duckling_ai_bar: DucklingAiBarState::default(),
+
             system_info: SystemInfo::default(),
             updating: false,
 
@@ -262,14 +282,21 @@ impl SettingsApp {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        let is_downloading = self
+        let ai_downloading = self
             .ai_model
             .as_ref()
             .map(|m| matches!(m.status.as_str(), "downloading" | "verifying"))
             .unwrap_or(false);
 
-        if is_downloading {
+        let bar_installing = matches!(
+            self.duckling_ai_bar.model_state,
+            DucklingBarModelState::Installing { .. }
+        );
+
+        if ai_downloading {
             iced::time::every(Duration::from_millis(800)).map(|_| Message::AiPollProgress)
+        } else if bar_installing {
+            iced::time::every(Duration::from_millis(1000)).map(|_| Message::RefreshDucklingBar)
         } else {
             Subscription::none()
         }
@@ -773,7 +800,82 @@ impl SettingsApp {
                 )
             }
 
-            // 8. System & Updates
+            // 8. ducklingAI Bar
+            Message::RefreshDucklingBar => {
+                Task::perform(duckling_ai::load_state(), Message::DucklingBarStateLoaded)
+            }
+            Message::DucklingBarStateLoaded(state) => {
+                self.busy = false;
+                self.duckling_ai_bar = state;
+                Task::none()
+            }
+            Message::DucklingBarStartService => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::control_user_service("start"),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarStopService => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::control_user_service("stop"),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarRestartService => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::control_user_service("restart"),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarInstallModel => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::install_max1_small(),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarUnloadModel => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::unload_or_remove_max1_small(false),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarRemoveModel => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::unload_or_remove_max1_small(true),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarToggleAutostart(enable) => {
+                self.duckling_ai_bar.autostart_enabled = enable;
+                Task::perform(
+                    duckling_ai::set_autostart(enable),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarRepairShortcut => {
+                self.busy = true;
+                Task::perform(
+                    duckling_ai::repair_alt_space_shortcut(),
+                    Message::DucklingBarActionDone,
+                )
+            }
+            Message::DucklingBarOpen => Task::perform(
+                duckling_ai::open_duckling_ai_bar(),
+                Message::DucklingBarActionDone,
+            ),
+            Message::DucklingBarActionDone(res) => {
+                self.busy = false;
+                self.set_banner_from_result(res);
+                Task::perform(duckling_ai::load_state(), Message::DucklingBarStateLoaded)
+            }
+
+            // 9. System & Updates
             Message::RefreshSystemInfo => {
                 Task::perform(system_update::load_system_info(), Message::SystemInfoLoaded)
             }
@@ -890,6 +992,9 @@ impl SettingsApp {
                 async { Box::new(ai::load_overview().await) },
                 Message::AiOverviewLoaded,
             ),
+            Section::DucklingAiBar => {
+                Task::perform(duckling_ai::load_state(), Message::DucklingBarStateLoaded)
+            }
             Section::SystemUpdate => {
                 Task::perform(system_update::load_system_info(), Message::SystemInfoLoaded)
             }

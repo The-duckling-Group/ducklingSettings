@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod bluetooth;
 pub mod display_audio;
+pub mod duckling_ai;
 pub mod feedback;
 pub mod input;
 pub mod network;
